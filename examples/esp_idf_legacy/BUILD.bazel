@@ -22,6 +22,9 @@ cc_binary(
     srcs = ["main/app_main.c"],
     target_compatible_with = ESP32,
     deps = ["@esp_idf//:idf"],
+    # The IDF package's linkopts pass the linker scripts with -T; a dep's
+    # linkopts cannot add link inputs, so the binary declares them here.
+    additional_linker_inputs = ["@esp_idf//:ld_scripts"],
 )
 
 platform_binary(

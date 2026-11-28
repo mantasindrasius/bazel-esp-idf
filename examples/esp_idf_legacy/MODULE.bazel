@@ -31,7 +31,72 @@ cc.compiler(
 cc.target(
     name = "esp32",
     compiler = "xtensa_esp_gcc",
+    # The compile and link flags of the esp32 build, from the esp32-libs
+    # package's flags/c_flags and flags/cpp_flags: the flags shared by the C
+    # and C++ lists go to copts (they reach every compile action of the
+    # target, the app's own sources included - a cc_library's copts do not
+    # propagate), the C++-only ones to cxxopts (the later -std wins: gnu++2a),
+    # and the quoted defines cannot go through a cc_library `defines` (Bazel
+    # shell-tokenizes define values, which eats the quotes a macro used as
+    # `#include` needs) so they join the copts with backslash escapes, like
+    # the arduino_esp32 example does. -mlongcalls is also a link flag
+    # (flags/ld_flags lists it too: link-time call relaxation).
+    copts = [
+        "-Wno-frame-address",
+        "-mlongcalls",
+        "-fno-builtin-memcpy",
+        "-fno-builtin-memset",
+        "-fno-builtin-bzero",
+        "-mdisable-hardware-atomics",
+        "-mfix-esp32-psram-cache-issue",
+        "-mfix-esp32-psram-cache-strategy=memw",
+        "-ffunction-sections",
+        "-fdata-sections",
+        "-Wno-error=unused-function",
+        "-Wno-error=unused-variable",
+        "-Wno-error=unused-but-set-variable",
+        "-Wno-error=deprecated-declarations",
+        "-Wno-error=extra",
+        "-Wno-unused-parameter",
+        "-Wno-sign-compare",
+        "-Wno-enum-conversion",
+        "-gdwarf-4",
+        "-ggdb",
+        "-freorder-blocks",
+        "-mno-target-align",
+        "-Wwrite-strings",
+        "-fstack-protector",
+        "-fstrict-volatile-bitfields",
+        "-fno-jump-tables",
+        "-fno-tree-switch-conversion",
+        "-Wno-format-nonliteral",
+        "-Wno-format-security",
+        "-DCHIP_HAVE_CONFIG_H",
+        "-Wno-error=uninitialized",
+        "-Wno-error=maybe-uninitialized",
+        "-Wno-missing-field-initializers",
+        "-Wno-error=array-bounds",
+        "-Wno-write-strings",
+        "-std=gnu23",
+        "-Wno-old-style-declaration",
+        "-fzero-init-padding-bits=all",
+        "-fno-malloc-dce",
+        "-DESP_MDNS_VERSION_NUMBER=\"1.15.1\"",
+        "-DIDF_VER=\"v6.1.1-dirty\"",
+        "-DMBEDTLS_CONFIG_FILE=\"mbedtls/esp_config.h\"",
+        "-DOPENTHREAD_CONFIG_FILE=\"openthread-core-esp32x-spinel-config.h\"",
+        "-DOPENTHREAD_PROJECT_LIB_CONFIG_FILE=\"openthread-core-esp32x-spinel-config.h\"",
+        "-DTF_PSA_CRYPTO_USER_CONFIG_FILE=\"mbedtls/esp_config.h\"",
+    ],
+    cxxopts = [
+        "-fno-rtti",
+        "-std=gnu++26",
+        "-fexceptions",
+        "-fuse-cxa-atexit",
+        "-std=gnu++2a",
+    ],
     freestanding = True,
+    linkopts = ["-mlongcalls"],
     static_cxx_runtime = False,
     target_compatible_with = [
         "@platforms//cpu:xtensa",
