@@ -4,8 +4,8 @@
 **Source:** `docs/1-WIP/2026-11-28-bzlmod-n8-esp-idf-example.md` (PR #10, stack `#bzlmod` node 8/9)
 **Asked by:** `/green` row 3 — implementer run, `#yolo`, GLM · flash
 **Touches:** `cc/private/hub_repo.bzl` (the suggested change), `examples/esp_idf/MODULE.bazel` (`cc.compiler` `env`)
-**Status:** Awaiting supervisor
-**Decision:** none — the run stopped on this question (green.md row 3 ⛔, STATUS: question)
+**Status:** Awaiting review
+**Decision:** a) opt-in `{archive_root}` placeholder for `cc.compiler(env = …)` values, formatted in `cc/private/hub_repo.bzl` — supervisor's pick
 
 ## Question
 
@@ -50,23 +50,30 @@ did not do it, and stopped here instead.
 
 **Asker's pick:** none made — under `#yolo` the ask becomes this record; the run stopped.
 
+## Supervisor review
+
+**Reviewed by:** `/yolo-pr-stack` orchestrator, claude-opus-5-5
+**Verdict:** Answered
+
+**Supervisor's pick:** a) — an opt-in `{archive_root}` placeholder in `cc.compiler(env = …)` values, formatted in `cc/private/hub_repo.bzl` to the archive repo's execroot-relative root (the way `{prefix}` works for tool names). Inert for every compiler that does not use it, no hardcoded canonical repo path, smallest change. It touches merged code in main, so it gets a test-backed note in the changeset (`## Decisions & Trade-offs`, owned surface: the placeholder) and must keep `tests/run_examples.sh zig clang gcc arduino_esp32 wasi` green.
+
 ## What was built on it
 
-Nothing depends on the pick yet. The implementation this node produced is complete and stays as
-written: `examples/esp_idf/idf.BUILD` and the `cc.target(copts/cxxopts/linkopts)` in
-`examples/esp_idf/MODULE.bazel` need no `GCC_EXEC_PREFIX` — the fix is toolchain-level env, one
-declaration. Until it lands, `examples/esp_idf` cannot compile at all (the probe above was run with
-`--action_env=GCC_EXEC_PREFIX=…` from the command line and is not part of the committed config).
+The pick is built: `cc/private/hub_repo.bzl` renders a `cc.compiler` env value carrying
+`{archive_root}` as a per-(compiler, host) `cc_args` whose `env` substitutes the archive repo's
+root directory label (`format = {"dir": "@<archive repo>//:root"}`, `data = [...]`) — the same
+mechanism the generated `--sysroot` args use — and `cc/extensions.bzl`'s `env` attribute documents
+the placeholder. `examples/esp_idf/MODULE.bazel` is the only consumer:
+`cc.compiler(env = {"GCC_EXEC_PREFIX": "{archive_root}/lib/gcc/"})`. Without it the example cannot
+compile at all (Bazel's absolute-path hermeticity check rejects every depfile); with it,
+`examples/esp_idf` is green in both modes. The other examples' toolchains declare no such env and
+are unaffected (all five re-ran green).
 
 ## To override
 
-- Pick (a): implement the placeholder in `cc/private/hub_repo.bzl` (the env dict is rendered at
-  `cc/private/hub_repo.bzl:111` via `repr(env)`; format the values the way `_tool_lines` already
-  formats `binary` with `prefix`), add the `env` to `examples/esp_idf`'s `cc.compiler`, re-run
-  `BAZEL_STARTUP_OPTS=--nohome_rc tests/run_examples.sh esp_idf`. Roughly a dozen lines of `cc/`
-  plus the example line.
-- Pick (b): add the launcher in `cc/private/families.bzl`'s `gcc` entry (it currently declares "no
-  launchers, no subcommands") and re-run all gcc-family examples (`tests/run_examples.sh`) to
-  confirm nothing regressed.
-- Pick (c): one line in the example's `MODULE.bazel` (or `.bazelrc`); re-run the example. Note the
-  rule violation in the changeset if taken.
+- Pick (b) gcc-family launcher: delete the example's `env` line, add the launcher in
+  `cc/private/families.bzl`'s gcc entry (it currently declares "no launchers, no subcommands"), and
+  re-run all five examples. The `cc_args` helper and its wiring in `cc/private/hub_repo.bzl`
+  (`_split_compiler_env`, `_compiler_env_args_lines`, the `:compiler_env_*` args entries) come out.
+- Pick (c) hardcoded path: replace the example's `env` value with the literal canonical repo path;
+  the `cc/` helper becomes unused and can go in the same commit.

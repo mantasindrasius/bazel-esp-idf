@@ -4,8 +4,8 @@
 **Source:** `docs/1-WIP/2026-11-28-bzlmod-n8-esp-idf-example.md` (PR #10, stack `#bzlmod` node 8/9)
 **Asked by:** `/green` row 3 — implementer run, `#yolo`, GLM · flash
 **Touches:** `examples/esp_idf/MODULE.bazel` (the `esp_idf` `http_archive` pin), `examples/esp_idf/main/app_main.c`, `examples/esp_idf/tests/elf_symbols.sh`
-**Status:** Awaiting supervisor
-**Decision:** none — the run stopped on this question (green.md row 3 ⛔, STATUS: question)
+**Status:** Awaiting review
+**Decision:** c) repin both archives to the arduino-esp32 3.3.13 pair (esp-idf 5.x) — supervisor's pick
 
 ## Question
 
@@ -39,24 +39,35 @@ and with that assert flipped locally the app links into a full Xtensa ELF where
 
 **Asker's pick:** none made — under `#yolo` the ask becomes this record; the run stopped.
 
+## Supervisor review
+
+**Reviewed by:** `/yolo-pr-stack` orchestrator, claude-opus-5-5
+**Verdict:** Refined
+
+| | Option | Consequence |
+|---|---|---|
+| c) **(supervisor's pick)** | Repin BOTH archives to the arduino-esp32 3.3.13 pair (ESP-IDF 5.x): libraries `https://github.com/espressif/arduino-esp32/releases/download/3.3.13/esp32-libs-3.3.13.zip`, sha256 `5c560afdcd770345b4714f087d4ec3a3e4a1e7ab0dc078bdab469456974a230e`; toolchain `https://github.com/espressif/crosstool-NG/releases/download/esp-14.4.0_20261030/xtensa-esp-elf-14.4.0_20261030-x86_64-linux-gnu.tar.gz`, sha256 `d7b9ee77762856423645c17a72d83d6cb143ae3c33ccc921138e9cd4cb69dd8c` | Keeps the ESP-IDF 5 the plan and the developer's choice named; libraries and compiler come from the same release, so ABI and newlib match; the red tests stay unchanged; the toolchain is 144 MB instead of 334 MB |
+
+**Supervisor's pick:** c) — the developer chose this layer from an option that said ESP-IDF 5.x; the planner pinned the wrong package line (4.0.0 is IDF 6). Repinning the pair is a correction of the plan, not of the tests.
+
 ## What was built on it
 
-Nothing depends on the pick yet: `examples/esp_idf/idf.BUILD` (commit pending on this branch) is
-written from the 4.0.0 package's `flags/*` files, but its structure (includes from `flags/includes`,
-defines from `flags/defines`, `cc_import` per `lib/*.a` + the `qio_qspi` `libspi_flash.a`,
-`$(locations :libs)` inside `-Wl,--start-group…--end-group`, `-T$(execpath ld/…)` scripts,
-`flags/ld_flags` verbatim) is package-independent and regenerates from whichever package is pinned
-(`tmp/gen_idf_build.py` regenerates it from an extracted repo). The compile-flags split into
-`cc.target(copts/cxxopts)` in `examples/esp_idf/MODULE.bazel` follows the same package's
-`flags/c_flags` / `flags/cpp_flags` and would be re-derived for a 3.3.x pin.
+The pick is built: `examples/esp_idf/MODULE.bazel` pins the 3.3.13 pair (`esp32-libs-3.3.13.zip`,
+sha256 `5c560afd…230e`, and `xtensa-esp-elf-14.4.0_20261030`, sha256 `d7b9ee77…dd8c`), and
+`examples/esp_idf/idf.BUILD` is regenerated from the 3.3.13 package's `flags/*` (the compile flags
+of the `esp32` `cc.target` in `MODULE.bazel` re-derived from its `flags/c_flags` / `flags/cpp_flags`
+— gcc 14.4 compiles with `-std=gnu17`/`gnu++2b`). The `_Static_assert(ESP_IDF_VERSION_MAJOR == 5)`
+passes and the app links; with the example green, the whole example is the work standing on the
+pick. One wrinkle the pick could not see: in the 5.5 log component `ESP_LOGx` calls the `esp_log`
+entry, so the test's `esp_log_write` needs the `-u esp_log_write` anchor in `idf.BUILD`'s linkopts
+(see the changeset's `## Decisions & Trade-offs`).
 
 ## To override
 
-- Pick (a): swap the `http_archive` url/sha256 for the chosen 3.3.x asset, re-run
-  `tmp/gen_idf_build.py` against the newly extracted repo, re-derive the `cc.target` flag lists,
-  re-run `BAZEL_STARTUP_OPTS=--nohome_rc tests/run_examples.sh esp_idf`. No test changes. Roughly
-  a quarter-hour of mechanical work plus the download.
-- Pick (b): edit `main/app_main.c`'s `_Static_assert` and `tests/elf_symbols.sh`'s expected symbol
-  (the test file itself lists the symbol in its args via `examples/esp_idf/BUILD.bazel`
-  `app_symbols_test`), re-run the example. The Red row's "IDF-5" wording in the changeset and PR
-  body must be revised too.
+- Back to (a) keep `4.0.0` (IDF 6): revert the two pins in `examples/esp_idf/MODULE.bazel`, rerun
+  `tmp/gen_idf_build.py` against the re-extracted package, re-derive the `cc.target` flags, and
+  change `main/app_main.c`'s `_Static_assert` to `== 6` and `app_symbols_test`'s expected symbol
+  from `esp_log_write` to `esp_log`. The 15.2.0 toolchain also needs the `GCC_EXEC_PREFIX` env of
+  the other record (already built and reusable). Roughly an hour.
+- Back to (b) bless IDF 6: only the two test edits above plus the pin revert of the toolchain line
+  if the 4.0.0-indexed toolchain is preferred.

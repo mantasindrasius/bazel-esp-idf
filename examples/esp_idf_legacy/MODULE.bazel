@@ -12,20 +12,30 @@ bazel_dep(name = "rules_shell", version = "0.10.0")
 
 cc = use_extension("@bazel_cc_hermetic//cc:extensions.bzl", "cc")
 
-# Espressif's xtensa gcc 15.2.0 (esp-15.2.0_20251204, the toolchain of arduino-esp32 4.0.0 / ESP-IDF 5).
-# Its xtensa-esp32-elf-* wrappers select the esp32 configuration (lib/xtensa_esp32.so).
+# Espressif's xtensa gcc 14.4.0 (esp-14.4.0_20261030, the toolchain of the arduino-esp32 3.3.13
+# release / ESP-IDF 5.5). Its xtensa-esp32-elf-* binaries are dynconfig compilers: they select the
+# esp32 configuration (lib/xtensa_esp32.so) and resolve their own install prefix absolutely, so
+# they need the relative GCC_EXEC_PREFIX of the `env` below to keep Bazel's depfile hermeticity
+# check happy.
 cc.archive(
     name = "xtensa_esp_gcc",
     host = "linux-x86_64",
-    sha256 = "25c88f84ec4a6538e370dfb9af11d2d67cb4cc698e1062272412dcab3be19b38",
+    sha256 = "d7b9ee77762856423645c17a72d83d6cb143ae3c33ccc921138e9cd4cb69dd8c",
     strip_prefix = "xtensa-esp-elf",
-    urls = ["https://github.com/espressif/crosstool-NG/releases/download/esp-15.2.0_20251204/xtensa-esp-elf-15.2.0_20251204-x86_64-linux-gnu.tar.gz"],
+    urls = ["https://github.com/espressif/crosstool-NG/releases/download/esp-14.4.0_20261030/xtensa-esp-elf-14.4.0_20261030-x86_64-linux-gnu.tar.gz"],
 )
 
 cc.compiler(
     name = "xtensa_esp_gcc",
     archive = "xtensa_esp_gcc",
     family = "gcc",
+    # The dynconfig compiler resolves its install prefix absolutely, which
+    # puts machine-specific absolute paths into every depfile and fails
+    # Bazel's absolute-path inclusion check. The relative GCC_EXEC_PREFIX
+    # makes it locate its builtin headers through the archive-relative path
+    # instead; `{archive_root}` is the placeholder for the archive's
+    # execroot-relative root, so no repository path is hardcoded here.
+    env = {"GCC_EXEC_PREFIX": "{archive_root}/lib/gcc/"},
 )
 
 cc.target(
@@ -63,34 +73,29 @@ cc.target(
         "-gdwarf-4",
         "-ggdb",
         "-freorder-blocks",
-        "-mno-target-align",
         "-Wwrite-strings",
         "-fstack-protector",
         "-fstrict-volatile-bitfields",
         "-fno-jump-tables",
         "-fno-tree-switch-conversion",
-        "-Wno-format-nonliteral",
-        "-Wno-format-security",
         "-DCHIP_HAVE_CONFIG_H",
         "-Wno-error=uninitialized",
         "-Wno-error=maybe-uninitialized",
         "-Wno-missing-field-initializers",
         "-Wno-error=array-bounds",
         "-Wno-write-strings",
-        "-std=gnu23",
+        "-std=gnu17",
         "-Wno-old-style-declaration",
-        "-fzero-init-padding-bits=all",
-        "-fno-malloc-dce",
+        "-Wno-strict-prototypes",
         "-DESP_MDNS_VERSION_NUMBER=\"1.15.1\"",
-        "-DIDF_VER=\"v6.1.1-dirty\"",
+        "-DIDF_VER=\"v5.5.6-436-ga45de8ccca1\"",
         "-DMBEDTLS_CONFIG_FILE=\"mbedtls/esp_config.h\"",
         "-DOPENTHREAD_CONFIG_FILE=\"openthread-core-esp32x-spinel-config.h\"",
         "-DOPENTHREAD_PROJECT_LIB_CONFIG_FILE=\"openthread-core-esp32x-spinel-config.h\"",
-        "-DTF_PSA_CRYPTO_USER_CONFIG_FILE=\"mbedtls/esp_config.h\"",
     ],
     cxxopts = [
         "-fno-rtti",
-        "-std=gnu++26",
+        "-std=gnu++2b",
         "-fexceptions",
         "-fuse-cxa-atexit",
         "-std=gnu++2a",
@@ -110,14 +115,15 @@ use_repo(cc, "cc_toolchains")
 
 register_toolchains("@cc_toolchains//:all")
 
-# Espressif's prebuilt ESP-IDF 5 for esp32 (headers, 174 libraries, linker scripts, sdkconfig and the
-# compile/link flags in flags/*), as published with arduino-esp32 4.0.0. Used here without Arduino.
+# Espressif's prebuilt ESP-IDF 5 for esp32 (headers, 148 libraries, linker scripts, sdkconfig and the
+# compile/link flags in flags/*), as published with arduino-esp32 3.3.13 (esp-idf v5.5.6). Used here
+# without Arduino.
 http_archive = use_repo_rule("@bazel_tools//tools/build_defs/repo:http.bzl", "http_archive")
 
 http_archive(
     name = "esp_idf",
     build_file = "//:idf.BUILD",
-    sha256 = "2dd193923a6483a00116edfc7026a0789225e345785d4bd7a9871c5e14f8d927",
+    sha256 = "5c560afdcd770345b4714f087d4ec3a3e4a1e7ab0dc078bdab469456974a230e",
     strip_prefix = "esp32-libs",
-    urls = ["https://github.com/espressif/arduino-esp32/releases/download/4.0.0/esp32-libs-4.0.0.zip"],
+    urls = ["https://github.com/espressif/arduino-esp32/releases/download/3.3.13/esp32-libs-3.3.13.zip"],
 )
