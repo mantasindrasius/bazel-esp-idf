@@ -1,0 +1,58 @@
+module(name = "example_esp_idf")
+
+bazel_dep(name = "bazel_cc_hermetic", version = "0.0.0")
+local_path_override(
+    module_name = "bazel_cc_hermetic",
+    path = "../..",
+)
+
+bazel_dep(name = "platforms", version = "1.1.0")
+bazel_dep(name = "rules_cc", version = "0.2.28")
+bazel_dep(name = "rules_shell", version = "0.10.0")
+
+cc = use_extension("@bazel_cc_hermetic//cc:extensions.bzl", "cc")
+
+# Espressif's xtensa gcc 15.2.0 (esp-15.2.0_20251204, the toolchain of arduino-esp32 4.0.0 / ESP-IDF 5).
+# Its xtensa-esp32-elf-* wrappers select the esp32 configuration (lib/xtensa_esp32.so).
+cc.archive(
+    name = "xtensa_esp_gcc",
+    host = "linux-x86_64",
+    sha256 = "25c88f84ec4a6538e370dfb9af11d2d67cb4cc698e1062272412dcab3be19b38",
+    strip_prefix = "xtensa-esp-elf",
+    urls = ["https://github.com/espressif/crosstool-NG/releases/download/esp-15.2.0_20251204/xtensa-esp-elf-15.2.0_20251204-x86_64-linux-gnu.tar.gz"],
+)
+
+cc.compiler(
+    name = "xtensa_esp_gcc",
+    archive = "xtensa_esp_gcc",
+    family = "gcc",
+)
+
+cc.target(
+    name = "esp32",
+    compiler = "xtensa_esp_gcc",
+    freestanding = True,
+    static_cxx_runtime = False,
+    target_compatible_with = [
+        "@platforms//cpu:xtensa",
+        "@platforms//os:none",
+    ],
+    tool_prefix = "xtensa-esp32-elf-",
+    triple = "xtensa-esp32-elf",
+)
+
+use_repo(cc, "cc_toolchains")
+
+register_toolchains("@cc_toolchains//:all")
+
+# Espressif's prebuilt ESP-IDF 5 for esp32 (headers, 174 libraries, linker scripts, sdkconfig and the
+# compile/link flags in flags/*), as published with arduino-esp32 4.0.0. Used here without Arduino.
+http_archive = use_repo_rule("@bazel_tools//tools/build_defs/repo:http.bzl", "http_archive")
+
+http_archive(
+    name = "esp_idf",
+    build_file = "//:idf.BUILD",
+    sha256 = "2dd193923a6483a00116edfc7026a0789225e345785d4bd7a9871c5e14f8d927",
+    strip_prefix = "esp32-libs",
+    urls = ["https://github.com/espressif/arduino-esp32/releases/download/4.0.0/esp32-libs-4.0.0.zip"],
+)
