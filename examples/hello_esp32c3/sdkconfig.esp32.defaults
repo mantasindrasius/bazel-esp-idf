@@ -1,0 +1,3 @@
+# The project configuration of the esp32 twin (Review Focus 2).
+CONFIG_IDF_TARGET="esp32"
+CONFIG_LOG_DEFAULT_LEVEL_INFO=y
