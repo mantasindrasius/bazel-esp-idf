@@ -14,8 +14,10 @@ on:
 permissions:
   contents: read
 
+# The draft state is part of the group: a push and `gh pr ready` arrive together, and the run of the
+# draft event (every job skipped) must not cancel the run of the ready event.
 concurrency:
-  group: ci-${{ github.event.pull_request.number || github.ref }}
+  group: ci-${{ github.event.pull_request.number || github.ref }}-${{ github.event.pull_request.draft == true }}
   cancel-in-progress: true
 
 jobs:
