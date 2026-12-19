@@ -1,7 +1,7 @@
 # Changeset: esp32c6 and esp32h2 Zigbee firmware — end device on the prebuilt path, coordinator on the source path
 
 **Date**: 2026-12-19
-**Status**: 🚧 In Progress
+**Status**: ✅ Complete
 **Type**: Feature
 **Behaviour**: adds
 **Complexity**: 4 — two new chips in use (esp32c6, esp32h2) and two new example workspaces, one of them with registry-pinned managed components; no new rule API
@@ -32,14 +32,14 @@
   - [x] Acceptance: `examples/zigbee_zc_esp32h2` `//:zigbee_zc_esp32h2_image_test` passes
   - [x] Acceptance: `examples/zigbee_zc_esp32h2` `//:zigbee_zc_esp32h2_symbols_test` passes — asserts `esp_zb_init` (the compat API, enabled by `CONFIG_ZB_SDK_1xx=y`)
   - [x] Acceptance: `examples/zigbee_zc_esp32h2` `//:zigbee_zc_esp32h2_qemu_unsupported_test` passes
-- [wf 4] ⬜ `/pr-wrap #glm` Wrap — validate, clean up, verification, docs, then open the PR ready ·
-  - [ ] Verification executed — result recorded
-  - [ ] `docs/features/zigbee.md` — create it from the PRD: which chip and path each role uses, the Zigbee sdkconfig, the pinned libraries
-  - [ ] `docs/features/firmware.md` — chip table: esp32c6 and esp32h2 build only (no QEMU machine)
-  - [ ] `README.md` — supported chips line; the two Zigbee examples
-  - [ ] `docs/changelog/2026-12-19-esp-idf-zigbee.md` — the PRD's changelog entry
-  - [ ] `docs/changesets/2026-12-19-esp-idf-n9-zigbee.md` — write the history entry
-  - [ ] (optional) `/validate-changes` risk pass — run if Green changed predecessor rule code (chip gaps)
+- [wf 4] ⏳ `/pr-wrap #glm` Wrap — validate, clean up, verification, docs, then open the PR ready ·
+  - [x] Verification executed — result recorded
+  - [x] `docs/features/zigbee.md` — create it from the PRD: which chip and path each role uses, the Zigbee sdkconfig, the pinned libraries
+  - [x] `docs/features/firmware.md` — chip table: esp32c6 and esp32h2 build only (no QEMU machine)
+  - [x] `README.md` — supported chips line; the two Zigbee examples
+  - [x] `docs/changelog/2026-12-19-esp-idf-zigbee.md` — the PRD's changelog entry
+  - [x] `docs/changesets/2026-12-19-esp-idf-n9-zigbee.md` — write the history entry
+  - [x] (optional) `/validate-changes` risk pass — run if Green changed predecessor rule code (chip gaps)
 
 ## Initial Discovery
 
@@ -163,6 +163,16 @@ tests fail through the predecessors' stubs (n3, n4, n6, n8). The root module is 
   `…//espressif__esp-zboss-lib`) — the n8 hub is an empty placeholder, so the 4 coordinator tests
   stop at analysis.
 **After:** all 8 tests pass in `test //...` and `test -c opt //...`.
+
+**After:** all green, recorded 2026-12-19 at the wrap (`/pr-wrap` step 2, `bazel --nohome_rc`):
+`bazel build //...` (38 targets), `bazel test //esp_idf/...` (13/13),
+`tests/run_examples.sh zigbee_ed_esp32c6` (4/4), `tests/run_examples.sh zigbee_zc_esp32h2`
+(4/4), and — because Green edited shared rule code (`esp_idf/private/libs_build.bzl`,
+`esp_idf/extensions.bzl`, `esp_idf/private/project.bzl`, `esp_idf/qemu/build.bzl`) —
+`tests/run_examples.sh hello_esp32c3` (7/7), the riscv regression check the Testing Plan names.
+`buildifier` on the changed `.bzl`/`BUILD` files: clean. The `/validate-changes` risk pass ran
+against `origin/pr-8-esp-idf...HEAD`: the four predecessor-code fixes are the four deferred
+answers below, no deletions, inherited symbols intact.
 
 V1 boot (QEMU) is not reachable: Espressif QEMU has no esp32c6 or esp32h2 machine. The analysis
 refusal test proves that a boot test cannot be silently skipped on these chips.
