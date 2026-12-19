@@ -18,8 +18,22 @@ path), with its BUILD file generated from the package's `flags/*`.
 """
 
 load("//esp_idf:chips.bzl", "CHIPS")
+load("//esp_idf/private:components_lock.bzl", "parse_dependencies_lock")
 load("//esp_idf/private:libs_repo.bzl", "esp_idf_libs_repo")
 load("//esp_idf/qemu:sources.bzl", "qemu_sources")
+
+# The BUILD file of one component repository: the extracted archive as `:src` (the project tree
+# symlinks it into the source path's project; the anchor file travels with it).
+_COMPONENT_BUILD = """\
+filegroup(
+    name = "src",
+    srcs = glob(
+        ["**"],
+        exclude = ["BUILD.bazel"],
+    ),
+    visibility = ["//visibility:public"],
+)
+"""
 
 _IDF_URL = "https://github.com/espressif/esp-idf/releases/download/v6.1.1/esp-idf-v6.1.1.zip"
 _IDF_SHA256 = "07572e75dd4ea96aea493af1614f3314ea90c5e205259b485d2c809e8d45986d"
@@ -94,6 +108,76 @@ esp_idf_src = repository_rule(
     doc = "The ESP-IDF v6.1.1 source tree (@esp_idf_src//:all).",
 )
 
+def _idf_component_repo_impl(rctx):
+    # The registry's API lists the archive URL of the locked version. The lock is never resolved
+    # against a newer version: the entry must carry exactly the lock's version, and its
+    # component_hash must match the lock's. The archive bytes are pinned by the sha256 the tag
+    # records for the component (the lock's component_hash is the Component Manager's directory
+    # hash, which a repository rule cannot recompute).
+    registry_url = rctx.attr.registry_url
+    if not registry_url.endswith("/"):
+        registry_url = registry_url + "/"
+    rctx.download(registry_url + "api/components/" + rctx.attr.component, "version.json")
+    entry = None
+    for version in json.decode(rctx.read("version.json"))["versions"]:
+        if version.get("version") == rctx.attr.version:
+            entry = version
+            break
+    if entry == None:
+        fail("esp_idf.components: the registry {} lists no version {} of {} (the lock's " +
+             "version); refresh the lock with `bazel run //esp_idf:update_components`".format(
+                 registry_url,
+                 rctx.attr.version,
+                 rctx.attr.component,
+             ))
+    if entry.get("component_hash") != rctx.attr.component_hash:
+        fail("esp_idf.components: the registry's component_hash of {}@{} does not match the " +
+             "lock's; refresh the lock with `bazel run //esp_idf:update_components`".format(
+                 rctx.attr.component,
+                 rctx.attr.version,
+             ))
+    rctx.download_and_extract(url = entry["url"], sha256 = rctx.attr.sha256)
+    rctx.delete("version.json")
+
+    # The anchor the source path's project tree uses to find the archive root of the extracted
+    # component (the same pattern as @esp_idf_src//:IDF_ROOT).
+    rctx.file("IDF_COMPONENT_ROOT", "")
+    rctx.file("BUILD.bazel", _COMPONENT_BUILD)
+
+_idf_component_repo = repository_rule(
+    implementation = _idf_component_repo_impl,
+    attrs = {
+        "component": attr.string(mandatory = True, doc = "The component name with its namespace, as the lock pins it."),
+        "component_hash": attr.string(mandatory = True, doc = "The component_hash the lock records."),
+        "registry_url": attr.string(mandatory = True, doc = "The registry the lock resolved the component from."),
+        "sha256": attr.string(mandatory = True, doc = "The sha256 of the registry archive of exactly this version."),
+        "version": attr.string(mandatory = True, doc = "The locked version."),
+    },
+    doc = "One locked registry component, downloaded from its registry and pinned by hash.",
+)
+
+def _idf_components_hub_impl(rctx):
+    # One subpackage per component: `@idf_components//espressif__<name>` (no colon — a package
+    # reference) is the label the firmware's managed_components attribute carries, and the
+    # subpackage's BUILD aliases the component repository's archive.
+    for name in rctx.attr.components:
+        rctx.file(
+            name + "/BUILD.bazel",
+            "alias(\n" +
+            "    name = \"{}\",\n".format(name) +
+            "    actual = \"@{}//:src\",\n".format(name) +
+            "    visibility = [\"//visibility:public\"],\n" +
+            ")\n",
+        )
+
+_idf_components_hub = repository_rule(
+    implementation = _idf_components_hub_impl,
+    attrs = {
+        "components": attr.string_list(mandatory = True, doc = "The component repositories to expose, by repo name."),
+    },
+    doc = "The hub @idf_components: one //espressif__<name> target per locked component.",
+)
+
 def _esp_idf_impl(module_ctx):
     esp_idf_src(name = "esp_idf_src")
     qemu_sources(module_ctx)
@@ -104,9 +188,55 @@ def _esp_idf_impl(module_ctx):
             sha256 = _LIBS_SHA256[chip],
             url = "{}/{}-4.0.0.zip".format(_LIBS_RELEASE_URL, CHIPS[chip].libs_package),
         )
+
+    components = {}
+    for mod in module_ctx.modules:
+        for tag in mod.tags.components:
+            locked_components = parse_dependencies_lock(module_ctx.read(tag.lock))
+            for name in sorted(locked_components.keys()):
+                if name in components:
+                    fail("esp_idf.components: the component '{}' is locked by more than one " +
+                         "components tag".format(name))
+                locked = locked_components[name]
+                sha256 = tag.sha256s.get(name)
+                if sha256 == None:
+                    fail("esp_idf.components: no archive sha256 is pinned for the locked " +
+                         "component '{}' (module '{}'); add it to the tag's sha256s, keyed by " +
+                         "the component name as the lock spells it".format(name, mod.name))
+                components[name] = None
+                _idf_component_repo(
+                    component = name,
+                    component_hash = locked.component_hash,
+                    name = locked.repo_name,
+                    registry_url = locked.registry_url,
+                    sha256 = sha256,
+                    version = locked.version,
+                )
+    if components:
+        _idf_components_hub(
+            components = [name.replace("/", "__") for name in sorted(components.keys())],
+            name = "idf_components",
+        )
     return module_ctx.extension_metadata(reproducible = True)
+
+_components = tag_class(
+    attrs = {
+        "lock": attr.label(mandatory = True, doc = "The dependencies.lock that pins every managed component."),
+        "manifest": attr.label(mandatory = True, doc = "The idf_component.yml the lock was resolved from."),
+        "sha256s": attr.string_dict(
+            default = {},
+            doc = "The sha256 of every locked component's registry archive, keyed by the " +
+                  "component name as the lock spells it (for example " +
+                  "\"espressif/led_strip\"). The lock's component_hash pins the component's " +
+                  "files, but it is the Component Manager's directory hash — the archive pin " +
+                  "for Bazel's downloader must be recorded here.",
+        ),
+    },
+    doc = "IDF Component Manager dependencies, pinned by a lock; creates the hub @idf_components.",
+)
 
 esp_idf = module_extension(
     implementation = _esp_idf_impl,
+    tag_classes = {"components": _components},
     doc = "Creates esp_idf_src, the ESP-IDF v6.1.1 source tree (@esp_idf_src//:all), the QEMU build's pinned sources, and esp_idf_libs_<chip>, the arduino-esp32 4.0.0 libs packages.",
 )

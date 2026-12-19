@@ -1,7 +1,9 @@
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
-load("//esp_idf:defs.bzl", "esp_idf_qemu_test")
+load("//esp_idf:defs.bzl", "esp_idf_firmware", "esp_idf_qemu_test")
 load("//esp_idf/private:flash.bzl", "esp_idf_flash", "esp_idf_monitor")
+load(":components_lock_test.bzl", "components_lock_test")
 load(":fake_firmware.bzl", "fake_esp_idf_firmware")
+load(":firmware_analysis_test.bzl", "managed_components_need_sdkconfig_test")
 load(":libs_build_test.bzl", "libs_build_test")
 load(":qemu_test_analysis_test.bzl", "unsupported_chip_test")
 
@@ -65,3 +67,24 @@ sh_test(
 
 # The BUILD file generated from a libs package's flags/* (fixture flags, arduino-esp32 4.0.0 format).
 libs_build_test(name = "libs_build_test")
+
+components_lock_test(name = "components_lock_test")
+
+# Review Focus 5: managed components on a firmware without sdkconfig fail in analysis.
+filegroup(
+    name = "fake_managed_component",
+    srcs = ["testdata/fake.bin"],
+)
+
+esp_idf_firmware(
+    name = "managed_without_sdkconfig",
+    srcs = ["testdata/fake_app_main.c"],
+    chip = "esp32",
+    managed_components = [":fake_managed_component"],
+    tags = ["manual"],
+)
+
+managed_components_need_sdkconfig_test(
+    name = "managed_components_need_sdkconfig_test",
+    target_under_test = ":managed_without_sdkconfig",
+)

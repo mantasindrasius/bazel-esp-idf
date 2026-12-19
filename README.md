@@ -35,7 +35,12 @@ The module declares, in its own `MODULE.bazel`:
 - the **`bazel run` flash and monitor targets** every `esp_idf_firmware` gets: `<name>.flash`
   writes the firmware to a board with the hermetic esptool, `<name>.monitor` opens the serial
   monitor with the hermetic esp-idf-monitor — both through `//esp_idf/private:idf_python`, no host
-  Python or tool installed.
+  Python or tool installed; and
+- **components**: the **`esp_idf_component` rule** for your own components (both build paths),
+  and **managed components** from the IDF Component Registry pinned by a `dependencies.lock`
+  through the `esp_idf.components` module-extension tag (source path only; refreshed with
+  `bazel run @bazel_esp_idf//esp_idf:update_components`), plus a custom `partitions` CSV on
+  `esp_idf_firmware`.
 
 ```sh
 bazel run //:app.flash -- -p /dev/ttyUSB0     # write the firmware to the board
@@ -45,6 +50,7 @@ bazel run //:app.monitor -- -p /dev/ttyUSB0   # open the serial monitor
 
 Feature docs: [`docs/features/toolchains.md`](docs/features/toolchains.md),
 [`docs/features/firmware.md`](docs/features/firmware.md),
+[`docs/features/components.md`](docs/features/components.md),
 [`docs/features/qemu-tests.md`](docs/features/qemu-tests.md),
 [`docs/features/flash-and-monitor.md`](docs/features/flash-and-monitor.md).
 
@@ -124,7 +130,46 @@ esp_idf_firmware(
 ```
 
 The prebuilt path cannot take a custom `sdkconfig` (the configuration is the package's own) and
-does not support managed components — pass an `sdkconfig` for the source path.
+refuses managed components at analysis — pass an `sdkconfig` for the source path.
+
+Add your own components and registry components (and a custom partition table) with
+`esp_idf_component` and the `esp_idf_firmware` `components` / `managed_components` /
+`partitions` attributes:
+
+```python
+# MODULE.bazel — pin registry components (refresh the lock with
+# bazel run @bazel_esp_idf//esp_idf:update_components -- $PWD/main)
+esp_idf = use_extension("@bazel_esp_idf//esp_idf:extensions.bzl", "esp_idf")
+esp_idf.components(
+    lock = "//:dependencies.lock",
+    manifest = "//:main/idf_component.yml",
+    sha256s = {"espressif/led_strip": "…"},   # each locked archive's sha256
+)
+use_repo(esp_idf, "idf_components")
+```
+
+```python
+# BUILD.bazel
+load("@bazel_esp_idf//esp_idf:defs.bzl", "esp_idf_component", "esp_idf_firmware")
+
+esp_idf_component(
+    name = "blink_led",
+    srcs = ["blink_led.c"],
+    hdrs = ["include/blink_led.h"],
+    includes = ["include"],
+    requires = ["driver"],
+)
+
+esp_idf_firmware(
+    name = "app",
+    srcs = ["main/main.c"],
+    chip = "esp32",
+    sdkconfig = "sdkconfig.defaults",
+    components = ["//components/blink_led"],              # local component — both paths
+    managed_components = ["@idf_components//espressif__led_strip"],  # registry — source path only
+    partitions = "partitions.csv",                        # custom partition table — both paths
+)
+```
 
 And prove it boots, with a QEMU boot test:
 
@@ -148,7 +193,9 @@ IDF) linked for each of the four chip platforms, checked through ELF-machine tes
 firmware examples are [`examples/hello_esp32`](examples/hello_esp32/) and
 [`examples/hello_esp32c3`](examples/hello_esp32c3/): one `main/hello.c` built two ways — the
 source path (`:<name>_src`) and the prebuilt path (`:<name>_pre`) — with byte-level checks and a
-QEMU boot test for each. The chips that build and boot in QEMU on both paths today:
+QEMU boot test for each. [`examples/components`](examples/components/) adds a local component on
+both paths, the managed `espressif/led_strip` on the source path and a custom `partitions.csv`,
+with a QEMU boot test on esp32. The chips that build and boot in QEMU on both paths today:
 
 | Chip | Arch | Build | QEMU boot |
 |------|------|-------|-----------|

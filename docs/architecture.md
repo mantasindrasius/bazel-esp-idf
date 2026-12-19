@@ -17,6 +17,9 @@ esp_idf/
                           build rules), the machines test
   private/idf_python.py   the hermetic IDF Python launcher (py_binary //esp_idf/private:idf_python)
   private/flash.bzl       esp_idf_flash and esp_idf_monitor — the `bazel run` flash/monitor targets
+  private/component.bzl   esp_idf_component — a local component both build paths use
+  private/components_lock.bzl   the dependencies.lock parser (a pure function)
+  private/update_components.sh  the `bazel run` lock refresh (the one registry-reaching command)
   private/qemu_test.bzl   the esp_idf_qemu_test rule (exported from esp_idf/defs.bzl)
   private/qemu_runner.py  the boot-test runner: merge-bin, QEMU boot, ordered UART expects
   python/                 the IDF requirements, one hashed lock per host, update_locks.sh
@@ -95,8 +98,13 @@ The source path expands to five targets, one per stage of the build:
 2. **`esp_idf_project_tree`** (`esp_idf/private/project.bzl`) — declares the project's files under
    one common directory: a top `CMakeLists.txt` (`cmake_minimum_required(VERSION 3.16)` +
    `include($ENV{IDF_PATH}/tools/cmake/project.cmake)` + `project(<name>)`), `main/` with the
-   `srcs` and a generated `idf_component_register`, and `sdkconfig.defaults` with
-   `CONFIG_APP_REPRODUCIBLE_BUILD=y` and `CONFIG_IDF_TARGET="<chip>"` appended. The files are
+   `srcs` and a generated `idf_component_register`, the firmware's components as
+   `components/<name>/` directories (each with its own generated `idf_component_register`,
+   deps ordered first — see *Components* below), and `sdkconfig.defaults` with
+   `CONFIG_APP_REPRODUCIBLE_BUILD=y` and `CONFIG_IDF_TARGET="<chip>"` appended. A `partitions`
+   CSV goes into the project and the effective sdkconfig gets
+   `CONFIG_PARTITION_TABLE_CUSTOM=y` and `CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions.csv"`.
+   The files are
    declared individually, not as one TreeArtifact, so `rules_foreign_cc`'s `detect_root` finds the
    project root.
 3. **The sdkconfig target check** (`esp_idf/private/sdkconfig_target_check.sh`) — an action that
@@ -161,12 +169,41 @@ The remaining outputs are ordinary Bazel actions on the chip toolchain's outputs
 - the bootloader `.bin` — the packages ship `bin/bootloader_<mode>_<freq>.elf` (the generated
   `:bootloader_elf` target); the rule takes the one the package's `sdkconfig` selects and
   converts it with `esptool elf2image`;
-- the partition table `.bin` — `gen_esp32part` (through `idf_python`) over IDF's default
-  single-app table from `@esp_idf_src`;
+- the partition table `.bin` — `gen_esp32part` (through `idf_python`) over the `partitions` CSV
+  the firmware names, or IDF's default single-app table from `@esp_idf_src` when none is set;
 - `flash_args` at the chip's `bootloader_offset`, `0x8000` and `0x10000`, like the source path's.
 
-The path cannot take a custom `sdkconfig` (the configuration is the package's own) and does not
-support managed components.
+The path cannot take a custom `sdkconfig` (the configuration is the package's own). It refuses
+`managed_components` in **analysis** — the message says to add an `sdkconfig` — while local
+components and a custom partition table work (see *Components* below).
+
+### Components
+
+A user component is one provider, `EspIdfComponentInfo`
+(`esp_idf/private/component.bzl`, exported as `esp_idf_component` from `esp_idf/defs.bzl`),
+read by both build paths: the source path renders it as an IDF component directory
+(`components/<name>/` with a generated `CMakeLists.txt` that calls `idf_component_register`,
+its `requires`/`priv_requires` as `REQUIRES`/`PRIV_REQUIRES`, its transitive `deps` ordered
+first), and the prebuilt path links it as a `cc_library` — a header-only public-headers
+library reached through `CcInfo`, with the component's sources compiled by the app's
+`cc_binary` under the libs package's response files. The component rule compiles nothing
+itself: it cannot know the chip.
+
+Managed (registry) components come from the `esp_idf.components` tag of the `esp_idf` module
+extension (`esp_idf/extensions.bzl`). The tag parses `dependencies.lock` with
+`parse_dependencies_lock` (`esp_idf/private/components_lock.bzl`, a pure function — the build
+is a pure function of the lock, never resolved against a newer version) and creates one
+repository per locked component, exposed through the `@idf_components` hub as
+`//<namespace>__<name>`. Each repository cross-checks the registry's API record for the locked
+version against the lock's `component_hash` and pins the archive bytes with the `sha256` the
+tag records (the lock's `component_hash` is the Component Manager's directory hash, which a
+repository rule cannot recompute) — a locked component without a recorded sha256 fails, never
+silently downloaded. The repositories are fetched by Bazel, not by a build action
+(`IDF_COMPONENT_MANAGER=0` stays); they reach only the source path's project tree as
+`components/<name>/` directories, and the prebuilt rule refuses them in analysis. The lock is
+written by the developer command `bazel run //esp_idf:update_components`
+(`esp_idf/private/update_components.sh`), which runs the hermetic IDF Component Manager from
+`idf_pip` — the one place that reaches the registry, never a build action, never CI.
 
 ### Flash and monitor
 
@@ -252,7 +289,8 @@ invocations (one per line) in `run_examples.modes`; without that file the defaul
 registers the hub from its root, as every consumer that wants host/exec builds does
 (see *Toolchains and Python* above). `examples/hello_esp32` builds one `main/hello.c` two ways —
 the source path (`:hello_esp32_src`) and the prebuilt path (`:hello_esp32_pre`) — and boots both
-in QEMU.
+in QEMU. `examples/components` adds a local component, the managed `espressif/led_strip` and a
+custom partition table on top of both paths (its MODULE carries the `esp_idf.components` tag).
 
 ### CI
 

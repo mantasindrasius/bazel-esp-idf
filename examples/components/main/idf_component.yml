@@ -1,0 +1,4 @@
+## IDF Component Manager manifest of examples/components (source path only).
+dependencies:
+  espressif/led_strip: "==3.1.1"
+  idf: ">=6.1"

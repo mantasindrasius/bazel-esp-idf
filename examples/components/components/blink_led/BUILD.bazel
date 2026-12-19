@@ -1,0 +1,10 @@
+load("@bazel_esp_idf//esp_idf:defs.bzl", "esp_idf_component")
+
+esp_idf_component(
+    name = "blink_led",
+    srcs = ["blink_led.c"],
+    hdrs = ["include/blink_led.h"],
+    includes = ["include"],
+    priv_requires = ["log"],
+    visibility = ["//visibility:public"],
+)
