@@ -13,8 +13,9 @@ meson subprojects (their sources are overlaid into glib's `subprojects/`
 directory by the build script, exactly what glib's wrap files would fetch) and
 finds libffi and zlib through pkg-config. QEMU additionally needs dtc's
 libfdt (the riscv32 machines' fdt) and qemu-project's keycodemapdb (a subproject
-overlay of the QEMU source). No libgcrypt: QEMU's crypto builds on glib's
-hash/HMAC when no gcrypt/nettle/gnutls is available.
+overlay of the QEMU source). libgcrypt and libgpg-error are pinned too: the
+Espressif fork's esp32 machine models flash encryption, AES and RSA with
+gcrypt (see the libgcrypt pin below).
 """
 
 _QEMU_SOURCE_BUILD = """\

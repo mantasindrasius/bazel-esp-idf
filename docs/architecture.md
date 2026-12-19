@@ -13,7 +13,11 @@ MODULE.bazel              the root module (bazel_esp_idf 0.0.0): the ESP-IDF rul
 esp_idf/
   chips.bzl               the CHIPS table — the one table of per-chip data
   platforms/BUILD.bazel   one platform per chip (cpu constraint + @platforms//os:none)
+  qemu/                   the hermetic QEMU build: sources.bzl (the pins), build.bzl (the
+                          build rules), the machines test
   private/idf_python.py   the hermetic IDF Python launcher (py_binary //esp_idf/private:idf_python)
+  private/qemu_test.bzl   the esp_idf_qemu_test rule (exported from esp_idf/defs.bzl)
+  private/qemu_runner.py  the boot-test runner: merge-bin, QEMU boot, ordered UART expects
   python/                 the IDF requirements, one hashed lock per host, update_locks.sh
 tests/
   run_examples.sh         the shared example runner
@@ -122,6 +126,59 @@ to five targets, one per stage of the build:
 parity all consume the provider, never the build's file layout. The IDF source itself comes from
 the `esp_idf` module extension, which creates `@esp_idf_src` from the pinned v6.1.1 release zip
 (sha256 in `esp_idf/extensions.bzl`; `.git`, `docs`, `examples` and `**/test_apps` excluded).
+
+## QEMU
+
+The emulator of the boot tests is Espressif's QEMU fork, tag `esp-develop-9.2.2-20260417`,
+built from source on the zig host toolchain — never the prebuilt Espressif binary, which loads
+14+ host shared libraries (SDL2, slirp, pulseaudio, sndfile, FLAC, vorbis, …) and would pin the
+CI hosts to them. The build configures `--target-list=xtensa-softmmu,riscv32-softmmu` with SDL,
+audio, slirp, gtk, vnc and opengl off, and statically links its dependencies (every one built
+with `--default-library=static`): `ldd` on the binaries shows only the host libc components of
+the zig target.
+
+`esp_idf/qemu/build.bzl` holds the two rules that do it: `qemu_deps` builds the dependency
+prefix (meson and autotools builds driven by `build_deps.sh`), and `qemu` runs QEMU's own
+configure and its vendored meson 1.5.0 wheel with `rules_foreign_cc`'s pinned ninja
+(`build_qemu.sh`). Every source archive is pinned with `sha256` in `esp_idf/qemu/sources.bzl`
+and downloaded by the `esp_idf` module extension (`qemu_sources()` there — the same extension
+that creates `@esp_idf_src`); the build rules read them through `Label`s, never hardcoded
+`external/<repo>` paths. The pinned sources:
+
+| Source | Version / revision | Why |
+|---|---|---|
+| Espressif QEMU fork | `esp-develop-9.2.2-20260417` | the emulator; the esp32 and esp32c3 machines |
+| glib | 2.84.4 | QEMU's core event/IO library |
+| zlib | 1.3.1 (+ wrapdb `zlib_1.3.1-1` meson patch) | glib and QEMU compression |
+| pkgconf | 2.3.0 | the pkg-config of every meson setup and of QEMU's configure |
+| libffi | gstreamer's meson port (reports 3.2.9999; glib needs ≥ 3.0.0) | glib's FFI |
+| pcre2 | 10.44 (+ wrapdb `pcre2_10.44-2` patch) | glib regexes (built as a glib subproject) |
+| pixman | 0.44.2 | QEMU's display setup |
+| dtc | 1.7.0 (only `libfdt`, compiled directly) | the riscv32 machines' flattened device tree |
+| gvdb | revision `2b42fc75` (glib's own pin) | glib subproject |
+| proxy-libintl | revision `33934de` (glib's own pin) | glib's libintl fallback (macOS) |
+| keycodemapdb | revision `f5772a62` (QEMU's own pin) | QEMU subproject: the keymaps |
+| berkeley-softfloat-3 | revision `b64af41c` (QEMU's own pin) | QEMU subproject: TCG float tests |
+| berkeley-testfloat-3 | revision `e7af9751` (QEMU's own pin) | QEMU subproject: TCG float tests |
+| libgpg-error | 1.62 | libgcrypt's prerequisite |
+| libgcrypt | 1.12.5 | the esp32 machine's flash-encryption, AES and RSA models |
+
+The glib subproject sources (pcre2, gvdb, proxy-libintl) and the QEMU subproject sources
+(keycodemapdb, softfloat, testfloat) are overlaid into their parent trees by the build script —
+what the parents' own wrap files would fetch, with glib's and QEMU's `packagefiles` patches
+applied — so no build action ever downloads anything.
+
+`esp_idf_qemu_test` (`esp_idf/private/qemu_test.bzl`, exported from `esp_idf/defs.bzl`) reads
+only `EspIdfFirmwareInfo` and `CHIPS`: it picks `qemu_system_<arch>` by the chip's `arch`,
+fails at analysis when the chip's `qemu_machine` is `None` (esp32c6, esp32h2), and generates a
+test script that runs `esp_idf/private/qemu_runner.py` — which merges the flash images into one
+4 MB image with `esptool merge-bin` through `idf_python`, boots
+`qemu-system-<arch> -nographic -machine <qemu_machine> -drive file=<image>,if=mtd,format=raw
+-nic none` (with `-L` pointed at the chip ROMs of the build), and passes when every `--expect`
+text appears on the UART in order before `--timeout`; else it prints the first missing expect
+and the UART log. The runner logic is tested against a fake emulator
+(`//esp_idf/private:qemu_runner_test`); the build by the machines query
+(`//esp_idf/qemu:qemu_machines_test`); the whole chain by `examples/hello_esp32//:boot_test`.
 
 ### Example workspaces
 
