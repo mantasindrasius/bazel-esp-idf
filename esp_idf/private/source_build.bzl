@@ -251,7 +251,6 @@ _OUTPUT_SUFFIXES = {
 }
 
 def _esp_idf_firmware_info_impl(ctx):
-    # TODO(pr-8): put `components`, `managed_components` and `partitions` into the project tree.
     chip = ctx.attr.chip
     if chip not in CHIPS:
         fail("esp_idf_firmware_info: unknown chip '{}'; the chips of bazel_esp_idf are: {}".format(

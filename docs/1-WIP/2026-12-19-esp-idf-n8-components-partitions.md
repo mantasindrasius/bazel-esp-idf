@@ -37,7 +37,7 @@
   - [x] Acceptance: `examples/components` `//:partition_table_test` passes
   - [x] Acceptance: `examples/components` `//:boot_test` passes
 - [wf 4] ⬜ `/pr-wrap #glm` Wrap — validate, clean up, verification, docs, then open the PR ready ·
-  - [ ] Verification executed — result recorded
+  - [x] Verification executed — result recorded
   - [ ] `docs/features/components.md` — create it from the PRD: `esp_idf_component`, managed components (source path only), the lock refresh command
   - [ ] `docs/features/firmware.md` — the `components`, `managed_components` and `partitions` attributes
   - [ ] `docs/architecture.md` — apply the `### Architecture Update`
@@ -45,6 +45,35 @@
   - [ ] `docs/changelog/2026-12-19-esp-idf-components-partitions.md` — the PRD's changelog entry
   - [ ] `docs/changesets/2026-12-19-esp-idf-n8-components-partitions.md` — write the history entry
   - [ ] (optional) `/validate-changes` risk pass — run if Green touched files outside `## Affected Files and Docs`
+
+**Last Synced with Code**: 2026-12-19 (via /validate-changes at wrap, on the rebased head)
+
+### Change Validation (/validate-changes)
+
+**Status**: ✅ Implementation matches plan · **Risk level**: Low — run 2026-12-19 at wrap.
+
+- Stack gate: `/pr-stack-rebase` (single mode) rebased this PR's 6 own commits
+  (`04cdc54…d6cd442`) onto `origin/pr-7-esp-idf` (94b9320); leak check passed —
+  `origin/pr-7-esp-idf..HEAD` holds only `(#esp-idf 8/10)` commits; force-pushed with lease.
+  Conflicts in `esp_idf/defs.bzl` and `esp_idf/tests/BUILD.bazel` resolved by union (pr-7's
+  flash/monitor surface + this PR's component additions).
+- Deletion safety: no deleted files in `origin/pr-7-esp-idf...HEAD`; every `## Inherited
+  Dependencies` symbol still present; no predecessor-owned file touched.
+- Build/tests on the rebased head: `bazel --nohome_rc build //...` ✅; `bazel --nohome_rc test
+  //...` ✅ 14/14; `tests/run_examples.sh components` ✅ 5/5; `tests/run_examples.sh hello_esp32`
+  ✅ 11/11. `buildifier` on all changed `.bzl`/`BUILD` files ✅ clean.
+- Fixes applied at wrap (Minor cleanup): the stale `TODO(pr-8)` planning-stub comment removed from
+  `esp_idf/private/source_build.bzl` — the work it named (components into the project tree) is
+  implemented and proven by the example's tests.
+- Security: every downloaded archive pinned by `sha256`; the lock's `component_hash` cross-checked
+  against the registry's API record before download; `update_components.sh` POSIX (`set -eu`, no
+  GNU-only flags), errors named at every trust boundary.
+
+### From /validate-changes (Code Quality)
+
+- ℹ️ `_idf_component_repo_impl` fetches the registry's `version.json` without an archive pin —
+  it is metadata cross-checked against the lock's `component_hash`; the downloaded archive itself
+  is pinned by the tag's `sha256s`. Recorded in the Green decisions; accepted as designed.
 
 ## Initial Discovery
 
@@ -336,7 +365,11 @@ prebuilt rule that holds the RF5 check).
 ## Stack Context
 
 **Stack**: bazel_esp_idf · slug **`#esp-idf`** — this PR is **8 of 10** · [#9](https://github.com/mantasindrasius/bazel-esp-idf/pull/9)
-**Branch**: `pr-8-esp-idf` · **Base**: `pr-7-esp-idf` (nominally) · **actual base during green**: `pr-6-esp-idf` — by supervisor decision (2026-12-19): this branch's own commits were rebased onto the current `origin/pr-6-esp-idf` (c3ac965) and force-pushed with lease; the branch sits on pr-6-esp-idf until the end-of-stack cascade restores the pr-7-esp-idf order. n7 (esp32c3) is being implemented in parallel on pr-7 and is NOT a dependency of this node — its changes are deliberately not in this branch's base.
+**Branch**: `pr-8-esp-idf` · **Base**: `pr-7-esp-idf` (nominally) · **actual base**: `pr-7-esp-idf`
+— rebased at wrap (2026-12-19): this PR's own 6 commits were replayed onto `origin/pr-7-esp-idf`
+(94b9320) with `git rebase --onto origin/pr-7-esp-idf b520f94~1` and force-pushed with lease,
+resolving `esp_idf/defs.bzl` and `esp_idf/tests/BUILD.bazel` by union (pr-7's flash/monitor
+surface + this PR's additions). The earlier sit on pr-6 during green is superseded by this rebase.
 **Successor**: `pr-9-esp-idf`. This PR's own GitHub URL is recorded here after submit.
 **Kind**: feature · behaviour-adds — the `Type` from the header
 **Workflow**: preset `feature` · planned by `/plan-red` · pass-2 = stubs for the owned surface + failing tests — the rows themselves are this changeset's `## Workflow`
