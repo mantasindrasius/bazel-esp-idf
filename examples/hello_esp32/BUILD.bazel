@@ -1,0 +1,85 @@
+load("@bazel_esp_idf//esp_idf:defs.bzl", "esp_idf_firmware")
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
+
+CC_CHECKS = "@bazel_cc_hermetic//tests/checks"
+
+CHECKS = "@bazel_esp_idf//tests/checks"
+
+IDF_PYTHON = "@bazel_esp_idf//esp_idf/private:idf_python"
+
+GEN_ESP32PART = "@bazel_esp_idf//esp_idf/private:gen_esp32part"
+
+# The source path: ESP-IDF v6.1.1's own CMake build of main/hello.c with sdkconfig.defaults.
+esp_idf_firmware(
+    name = "hello_esp32_src",
+    srcs = ["main/hello.c"],
+    chip = "esp32",
+    sdkconfig = "sdkconfig.defaults",
+)
+
+[filegroup(
+    name = "hello_esp32_src_" + group,
+    srcs = [":hello_esp32_src"],
+    output_group = group,
+) for group in [
+    "app_bin",
+    "partition_table_bin",
+    "flash_args_json",
+]]
+
+sh_test(
+    name = "hello_esp32_src_elf_machine_test",
+    srcs = [CC_CHECKS + ":elf_machine.sh"],
+    args = [
+        "$(rootpath :hello_esp32_src.elf)",
+        "94",
+    ],
+    data = [":hello_esp32_src.elf"],
+)
+
+sh_test(
+    name = "hello_esp32_src_image_test",
+    srcs = [CHECKS + ":esp_image.sh"],
+    args = [
+        "$(rootpath :hello_esp32_src_app_bin)",
+        "esp32",
+    ],
+    data = [":hello_esp32_src_app_bin"],
+)
+
+# The default single-app table: nvs, phy_init, factory.
+sh_test(
+    name = "hello_esp32_src_partition_table_test",
+    srcs = ["tests/partition_table.sh"],
+    args = [
+        "$(rootpath %s)" % IDF_PYTHON,
+        "$(rootpath %s)" % GEN_ESP32PART,
+        "$(rootpath :hello_esp32_src_partition_table_bin)",
+        "3",
+    ],
+    data = [
+        GEN_ESP32PART,
+        IDF_PYTHON,
+        ":hello_esp32_src_partition_table_bin",
+    ],
+)
+
+# esp32: bootloader at 0x1000, partition table at 0x8000, app at 0x10000.
+sh_test(
+    name = "hello_esp32_src_flash_args_test",
+    srcs = ["tests/flash_args.sh"],
+    args = [
+        "$(rootpath :hello_esp32_src_flash_args_json)",
+        "4096=bootloader.bin",
+        "32768=partition-table.bin",
+        "65536=hello_esp32_src.bin",
+    ],
+    data = [":hello_esp32_src_flash_args_json"],
+)
+
+sh_test(
+    name = "hello_esp32_src_no_host_paths_test",
+    srcs = [CHECKS + ":no_build_paths.sh"],
+    args = ["$(rootpath :hello_esp32_src.elf)"],
+    data = [":hello_esp32_src.elf"],
+)

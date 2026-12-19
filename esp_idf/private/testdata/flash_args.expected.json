@@ -1,0 +1,5 @@
+{
+  "4096": "bootloader.bin",
+  "32768": "partition-table.bin",
+  "65536": "hello_world.bin"
+}

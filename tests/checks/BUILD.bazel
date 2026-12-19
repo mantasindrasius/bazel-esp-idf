@@ -1,0 +1,6 @@
+# Byte-level checks of produced firmware, shared by the example workspaces
+# (`@bazel_esp_idf//tests/checks:<name>.sh` as an sh_test `srcs`).
+exports_files(
+    glob(["*.sh"]),
+    visibility = ["//visibility:public"],
+)

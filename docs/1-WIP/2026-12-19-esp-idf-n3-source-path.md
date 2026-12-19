@@ -8,22 +8,22 @@
 
 ## Workflow
 
-- [wf 1] ✅ 2026-12-19 `/plan-red` Plan — PRD, changeset, initial discovery · PRD + this file — commit 1
+- [wf 1] ✅ 2026-12-19 `/plan-red` Plan — PRD, changeset, initial discovery · PRD + this file @ `5de9055`
   - [x] Record initial discovery
   - [x] Cross-check docs/todo/ and docs/code-issues/
   - [x] Create/update PRD documentation
   - [x] Create changeset
-- [wf 2] ⬜ `/plan-red` Red — acceptance and failing tests, committed ·
-  - [ ] Build and baseline healthy (Step 7)
-  - [ ] Create failing acceptance tests
-  - [ ] Run acceptance tests (verify they fail)
-  - [ ] TDD Red — write failing unit/integration tests
-  - [ ] Tests committed with the changeset
+- [wf 2] ✅ 2026-12-19 `/plan-red` Red — acceptance and failing tests, committed · 9 failing: 2 root tests, 5 in examples/hello_esp32, 2 CI scripts (Review Focus 1, 3, 4) — commit 2
+  - [x] Build and baseline healthy (Step 7)
+  - [x] Create failing acceptance tests
+  - [x] Run acceptance tests (verify they fail)
+  - [x] TDD Red — write failing unit/integration tests
+  - [x] Tests committed with the changeset
 - [wf 3] ⬜ `/green #glm` Green — implement until every red test passes ·
   - [ ] Milestone 1: `esp_idf/extensions.bzl` — extension `esp_idf` creates `esp_idf_src` from `https://github.com/espressif/esp-idf/releases/download/v6.1.1/esp-idf-v6.1.1.zip` (sha256 `07572e75dd4ea96aea493af1614f3314ea90c5e205259b485d2c809e8d45986d`); `@esp_idf_src//:all` excludes `.git`, `docs`, `examples`, `**/test_apps`; root `MODULE.bazel` `use_repo(esp_idf, "esp_idf_src")`
   - [ ] Milestone 2: `esp_idf/private/toolchain_bundle.bzl` — `esp_idf_toolchain_bundle(chip)`: outgoing transition to `//esp_idf/platforms:<chip>`, resolves `@bazel_tools//tools/cpp:toolchain_type`, returns `DefaultInfo(files = all_files)` and `EspIdfToolchainBundleInfo(bin_dir, tool_prefix)`; `bin_dir` is exec-root-relative and comes from the toolchain, never from an `external/<repo>` string
   - [ ] Milestone 3: `esp_idf/private/project.bzl` — `esp_idf_project_tree` TreeArtifact: top `CMakeLists.txt` (`include($ENV{IDF_PATH}/tools/cmake/project.cmake)`, `project(<name>)`), `main/` with the `srcs` and a generated `idf_component_register`, `sdkconfig.defaults` with `CONFIG_APP_REPRODUCIBLE_BUILD=y` and `CONFIG_IDF_TARGET="<chip>"` appended
-  - [ ] Milestone 4: `esp_idf/private/sdkconfig_target_check.py` wired before the CMake action — the build fails when the project sdkconfig's `CONFIG_IDF_TARGET` is not `chip`; the message names both values (Review Focus 1)
+  - [ ] Milestone 4: `esp_idf/private/sdkconfig_target_check.sh` wired before the CMake action — the build fails when the project sdkconfig's `CONFIG_IDF_TARGET` is not `chip`; the message names both values (Review Focus 1)
   - [ ] Milestone 5: `esp_idf/private/source_build.bzl` — `esp_idf_source_build` wraps `rules_foreign_cc` `cmake()` in the host configuration: `generate_crosstool_file = False`, `-GNinja`, `install = False`; cache entries `IDF_TARGET`, `PYTHON` (`idf_python`), `PYTHON_DEPS_CHECKED=1`; cleared `CMAKE_AR`, `CMAKE_RANLIB`, `CMAKE_{C,CXX,ASM}_FLAGS`, `CMAKE_{EXE,SHARED,MODULE}_LINKER_FLAGS`; env `IDF_PATH` (from a Label), `IDF_COMPONENT_MANAGER=0`, `IDF_SKIP_CHECK_SUBMODULES=1`, `IDF_VER=v6.1.1`, `PATH` = git shim dir (a `git` that exits 1, first) + ninja dir + bundle `bin_dir` + `/usr/bin:/bin`; `postfix_script` copies `<name>.elf`, `<name>.bin`, `bootloader/bootloader.bin`, `partition_table/partition-table.bin`, `flasher_args.json` from `$$BUILD_TMPDIR`
   - [ ] Milestone 6: `esp_idf_firmware_info` rule — reads `flasher_args.json` with an `idf_python` action into `flash_args.json` (integer offsets) and returns `EspIdfFirmwareInfo`
   - [ ] Milestone 7: `esp_idf/defs.bzl` `esp_idf_firmware` — with `sdkconfig` → the source path; without → analysis-time error that names the missing `sdkconfig` and says the prebuilt path is not available yet
@@ -68,7 +68,7 @@ State A below is distilled from that file. Do not duplicate grep traces or file 
 
 - **Rules**: `esp_idf/defs.bzl`, `esp_idf/extensions.bzl`, `esp_idf/private/providers.bzl`,
   `esp_idf/private/toolchain_bundle.bzl`, `esp_idf/private/project.bzl`,
-  `esp_idf/private/source_build.bzl`, `esp_idf/private/sdkconfig_target_check.py`,
+  `esp_idf/private/source_build.bzl`, `esp_idf/private/sdkconfig_target_check.sh`,
   `esp_idf/private/flash_args.py`, `esp_idf/private/BUILD.bazel` (new or extended)
 - **Root module**: `MODULE.bazel` — `use_extension(esp_idf)`, `use_repo(esp_idf, "esp_idf_src")`
 - **Checks**: `tests/checks/esp_image.sh`, `tests/checks/BUILD.bazel` (new, copied and extended)
@@ -152,7 +152,7 @@ checkout, git hidden, the IDF version explicit.
 #### `esp_idf/private/toolchain_bundle.bzl`, `project.bzl`, `source_build.bzl`
 - **Implementation**: State B, one file per stage.
 
-#### `esp_idf/private/sdkconfig_target_check.py`, `flash_args.py`
+#### `esp_idf/private/sdkconfig_target_check.sh`, `flash_args.py`
 - **Implementation**: the target check (Review Focus 1); `flasher_args.json` → `flash_args.json`.
 
 #### `esp_idf/extensions.bzl`, `MODULE.bazel`
@@ -182,11 +182,22 @@ checkout, git hidden, the IDF version explicit.
 **Method:** V1 fail→pass — 2 root tests, 5 example tests, 2 CI scripts.
 **Command:** `bazel test //esp_idf/...` in the root; `tests/run_examples.sh hello_esp32`;
 `tests/source_build_stripped_path.sh` and `tests/source_build_rebuild_scope.sh`.
-**Before:** *(recorded in commit 2)* — failing: the sdkconfig check and the flash-args converter
-are stubs (exit 1 "not implemented (TODO(pr-3))"); `:hello_esp32_src` is a placeholder (empty
-files), so the ELF, image, partition-table and flash-args tests fail on empty files and the
-no-host-paths test fails because no ELF exists; the two scripts fail (no valid ESP image, no CMake
-action in `--explain`).
+**Before:** recorded 2026-12-19, commit 2. Baseline on this branch before the red step: root
+`bazel build //...` passes; the 3 root tests n2 owns fail for n2's reasons (inherited).
+
+- `bazel test //esp_idf/private:sdkconfig_target_check_test //esp_idf/private:flash_args_test --test_output=errors` → 2 fail:
+  - `sdkconfig_target_check_test` (`esp_idf/private/sdkconfig_target_check_test.sh:12`) — `FAIL: the mismatch message does not name the sdkconfig target esp32c3: sdkconfig_target_check: not implemented (TODO(pr-3))`
+  - `flash_args_test` (`esp_idf/private/flash_args_test.sh:8`) — `FAIL: flash_args.py exited non-zero`; today the `idf_python` stub (n2) fails first, after n2's Green row the `flash_args.py` stub (`TODO(pr-3)`) does.
+- `cd examples/hello_esp32 && bazel test //... --test_output=errors` → `Executed 5 out of 5 tests: 5 fail locally.`
+  (the `esp_idf_firmware_info` stub writes empty placeholder files):
+  - `hello_esp32_src_elf_machine_test` (`examples/hello_esp32/BUILD.bazel:31`) — `not an ELF file: ./hello_esp32_src.elf (magic '')`
+  - `hello_esp32_src_image_test` — `offset 0 is past the end of ./hello_esp32_src.bin (0 bytes)`
+  - `hello_esp32_src_partition_table_test` — `FAIL: gen_esp32part could not decode ./hello_esp32_src.partition-table.bin: idf_python: not implemented (TODO(pr-2))`
+  - `hello_esp32_src_flash_args_test` — `FAIL: ./hello_esp32_src.flash_args.json is empty`
+  - `hello_esp32_src_no_host_paths_test` — `not an ELF file: ./hello_esp32_src.elf (magic '')`
+- `BAZEL_STARTUP_OPTS=--nohome_rc tests/source_build_stripped_path.sh` (Review Focus 3) → `FAIL: an image is empty:` (the 3 placeholder `.bin` files)
+- `BAZEL_STARTUP_OPTS=--nohome_rc tests/source_build_rebuild_scope.sh` (Review Focus 4) → `FAIL: the CMake action did not run again after editing main/hello.c` (no CMake action yet)
+- `bazel build //...` in the root and analysis of `examples/hello_esp32` pass with the stubs.
 **After:** all pass; `tests/run_examples.sh esp_idf_legacy` and `toolchains` still pass.
 
 ## Testing Plan
@@ -250,6 +261,16 @@ re-run scope.
 
 ## Decisions & Trade-offs
 
+- **Red step (pass 2), decided without review:** the sdkconfig target check is
+  `sdkconfig_target_check.sh` (POSIX sh), not Python: it runs before the CMake action and needs no
+  interpreter, so its test does not wait on n2's Python. The stubs keep the root `bazel build //...`
+  green: `esp_idf_firmware_info` writes empty placeholder files with the real output groups
+  (`elf`, `app_bin`, `bootloader_bin`, `partition_table_bin`, `flash_args_json`), so successors can
+  wire against `EspIdfFirmwareInfo` now; `esp_idf_toolchain_bundle`, `esp_idf_project_tree` and
+  `esp_idf_source_build` carry `TODO(pr-3)`. The `esp_idf` extension creates a placeholder
+  `esp_idf_src` (no download yet). `tests/checks/no_build_paths.sh` is new (the "no host paths"
+  check); `//esp_idf/private:gen_esp32part` is a stub until it points into `@esp_idf_src`. The
+  Review Focus 3 script also fails on an empty `.bin`, so the stubs cannot pass it.
 - **Complexity 5 — boundary warning, kept.** The 5 stages are one contract: none of them is
   observable alone, and a split would leave a node whose tests cannot pass without the next one.
 - **Review Focus 1 is an action, not an analysis error** — sdkconfig contents are not visible at
@@ -274,7 +295,7 @@ re-run scope.
 
 ## Stack Context
 
-**Stack**: bazel_esp_idf · slug **`#esp-idf`** — this PR is **3 of 10** · #pending
+**Stack**: bazel_esp_idf · slug **`#esp-idf`** — this PR is **3 of 10** · [#4](https://github.com/mantasindrasius/bazel-esp-idf/pull/4)
 **Branch**: `pr-3-esp-idf` · **Base**: `pr-2-esp-idf`
 **Successor**: `pr-4-esp-idf`. This PR's own GitHub URL is recorded here after submit.
 **Kind**: feature · behaviour-adds — the `Type` from the header
@@ -288,7 +309,7 @@ node (QEMU, flash, prebuilt, components) consumes.
 - `esp_idf/defs.bzl` `esp_idf_firmware` (source path; the no-`sdkconfig` error until n6)
 - `EspIdfFirmwareInfo`, `EspIdfToolchainBundleInfo`
 - `esp_idf_toolchain_bundle`, `esp_idf_project_tree`, `esp_idf_source_build`, `esp_idf_firmware_info`
-- `esp_idf/private/sdkconfig_target_check.py`, `esp_idf/private/flash_args.py`
+- `esp_idf/private/sdkconfig_target_check.sh`, `esp_idf/private/flash_args.py`
 - extension `esp_idf`, `@esp_idf_src//:all`
 - `tests/checks/esp_image.sh`
 - `examples/hello_esp32` (`:hello_esp32_src`)

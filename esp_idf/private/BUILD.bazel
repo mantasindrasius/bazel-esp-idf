@@ -52,3 +52,48 @@ sh_test(
         ":idf_python",
     ],
 )
+
+# ESP-IDF's partition table tool (gen_esp32part.py), run through idf_python.
+# TODO(pr-3): implement — the file from @esp_idf_src.
+filegroup(
+    name = "gen_esp32part",
+    srcs = ["gen_esp32part_stub.py"],
+)
+
+exports_files([
+    "flash_args.py",
+    "sdkconfig_target_check.sh",
+])
+
+# Review Focus 1: an sdkconfig for another chip fails the build and names both values.
+sh_test(
+    name = "sdkconfig_target_check_test",
+    srcs = ["sdkconfig_target_check_test.sh"],
+    args = [
+        "$(rootpath sdkconfig_target_check.sh)",
+        "esp_idf/private/testdata",
+    ],
+    data = [
+        "sdkconfig_target_check.sh",
+        "testdata/sdkconfig_esp32.defaults",
+        "testdata/sdkconfig_esp32c3.defaults",
+        "testdata/sdkconfig_no_target.defaults",
+    ],
+)
+
+sh_test(
+    name = "flash_args_test",
+    srcs = ["flash_args_test.sh"],
+    args = [
+        "$(rootpath :idf_python)",
+        "$(rootpath flash_args.py)",
+        "$(rootpath testdata/flasher_args.json)",
+        "$(rootpath testdata/flash_args.expected.json)",
+    ],
+    data = [
+        "flash_args.py",
+        "testdata/flash_args.expected.json",
+        "testdata/flasher_args.json",
+        ":idf_python",
+    ],
+)
