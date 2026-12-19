@@ -35,6 +35,19 @@ filegroup(
 )
 """
 
+# The BUILD file of one hub subpackage: a filegroup over the component repository's archive. A
+# filegroup, not an alias: an alias is transparent in analysis, so a firmware reading
+# `target.label.name` of a managed component would see the component repository's `:src` for
+# every one of them — two managed components then collide on the name. The filegroup keeps the
+# hub's own label, whose name is the `<namespace>__<name>` the project tree splits.
+_HUB_SUBPACKAGE_BUILD = """\
+filegroup(
+    name = "{name}",
+    srcs = ["@{repo}//:src"],
+    visibility = ["//visibility:public"],
+)
+"""
+
 _IDF_URL = "https://github.com/espressif/esp-idf/releases/download/v6.1.1/esp-idf-v6.1.1.zip"
 _IDF_SHA256 = "07572e75dd4ea96aea493af1614f3314ea90c5e205259b485d2c809e8d45986d"
 
@@ -159,15 +172,11 @@ _idf_component_repo = repository_rule(
 def _idf_components_hub_impl(rctx):
     # One subpackage per component: `@idf_components//espressif__<name>` (no colon — a package
     # reference) is the label the firmware's managed_components attribute carries, and the
-    # subpackage's BUILD aliases the component repository's archive.
+    # subpackage's filegroup forwards the component repository's archive.
     for name in rctx.attr.components:
         rctx.file(
             name + "/BUILD.bazel",
-            "alias(\n" +
-            "    name = \"{}\",\n".format(name) +
-            "    actual = \"@{}//:src\",\n".format(name) +
-            "    visibility = [\"//visibility:public\"],\n" +
-            ")\n",
+            _HUB_SUBPACKAGE_BUILD.format(name = name, repo = name),
         )
 
 _idf_components_hub = repository_rule(

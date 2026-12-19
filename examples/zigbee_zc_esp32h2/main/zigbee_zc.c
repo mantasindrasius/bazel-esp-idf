@@ -1,5 +1,12 @@
 /* A Zigbee coordinator (ZC) on esp32h2: forms a network. Built on the source path with the managed
- * espressif/esp-zigbee-lib and espressif/esp-zboss-lib. */
+ * espressif/esp-zigbee-lib and espressif/esp-zboss-lib.
+ *
+ * The coordinator ports the classic esp_zb_* light-bulb API, which esp-zigbee-lib 2.x serves
+ * through its compat layer: CONFIG_ZB_SDK_1xx=y in sdkconfig.defaults switches it on (and the
+ * component then registers include/compat and links the .zczr variant prebuilt libs). The compat
+ * headers #warn about every included file; this app opts in on purpose, so it silences the
+ * deprecation warnings for the includes instead of dropping IDF's -Werror. */
+#pragma GCC diagnostic ignored "-Wcpp"
 #include "esp_log.h"
 #include "esp_zigbee_core.h"
 

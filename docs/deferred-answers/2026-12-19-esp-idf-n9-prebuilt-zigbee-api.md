@@ -44,8 +44,11 @@ shipped SDK, the test keeps asserting a real Zigbee entry symbol plus `app_main`
   `ezb_app_signal_add_handler` signal handler.
 - `examples/zigbee_ed_esp32c6/BUILD.bazel` — `zigbee_ed_esp32c6_symbols_test` asserts
   `app_main` + `esp_zigbee_init` (was `esp_zb_init`).
-- The h2 coordinator is NOT affected: the registry-pinned esp-zigbee-lib 2.1.1 (source path)
-  serves the classic `esp_zb_*` API directly; its symbols test still asserts `esp_zb_init`.
+- The h2 coordinator is NOT affected in the same way: the registry-pinned esp-zigbee-lib 2.1.1
+  (source path) has the same 2.x layout, but its `CONFIG_ZB_SDK_1xx` is a real Kconfig option, so
+  the coordinator's `sdkconfig.defaults` switches the classic API on officially — its symbols
+  test still asserts `esp_zb_init`. Only the prebuilt path has no channel for that option (the
+  package's include flags and defines are fixed data), which is why this decision concerns it.
 
 ## To override
 

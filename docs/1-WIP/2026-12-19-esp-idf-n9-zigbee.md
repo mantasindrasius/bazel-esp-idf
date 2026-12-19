@@ -19,19 +19,19 @@
   - [x] Run acceptance tests (verify they fail)
   - [x] TDD Red — write failing unit/integration tests
   - [x] Tests committed with the changeset
-- [wf 3] ⬜ `/green #glm` Green — implement until every red test passes ·
+- [wf 3] ✅ 2026-12-19 `/green #glm` Green — implement until every red test passes · 8/8 green @ `HEAD` of the green commit (both examples 4/4; the red fixtures' pin corrected to the H1 bazel_cc_hermetic commit first) ·
   - [x] `examples/zigbee_ed_esp32c6/`: a Zigbee end device (the IDF/esp-zigbee light-bulb example, ported) on the **prebuilt** path, `chip = "esp32c6"`, no `sdkconfig` — the Zigbee stack comes from `esp32c6-libs-4.0.0` (`CONFIG_ZB_ENABLED=y`, `CONFIG_ZB_ZED=y`, the `esp-zigbee` libs) — ported to the package's modern `esp_zigbee.h` API (deferred answer above)
-  - [ ] `examples/zigbee_zc_esp32h2/`: a Zigbee coordinator on the **source** path, `chip = "esp32h2"`, `sdkconfig.defaults` with `CONFIG_ZB_ENABLED=y` and `CONFIG_ZB_ZCZR=y`; managed `espressif/esp-zigbee-lib` and `espressif/esp-zboss-lib` pinned in `dependencies.lock` (written with `bazel run @bazel_esp_idf//esp_idf:update_components`)
-  - [ ] Each example's `MODULE.bazel`: `bazel_dep(bazel_esp_idf)` + `local_path_override("../..")`, its own `git_override(bazel_cc_hermetic)`, `bazel_skylib` for the analysis test; the h2 example adds `esp_idf.components(...)` + `use_repo(esp_idf, "idf_components")`
-  - [ ] Fix chip-specific gaps for esp32c6 / esp32h2 in the predecessor rules (n3 source path, n6 prebuilt path) where the tests find them — `CHIPS` data first, rule code only where data cannot do it
+  - [x] `examples/zigbee_zc_esp32h2/`: a Zigbee coordinator on the **source** path, `chip = "esp32h2"`, `sdkconfig.defaults` with `CONFIG_ZB_ENABLED=y` and `CONFIG_ZB_ZCZR=y`; managed `espressif/esp-zigbee-lib` and `espressif/esp-zboss-lib` pinned in `dependencies.lock` (written with `bazel run @bazel_esp_idf//esp_idf:update_components`) — `CONFIG_ZB_SDK_1xx=y` added: the classic `esp_zb_*` API is the component's compat layer, switched on by this Kconfig option
+  - [x] Each example's `MODULE.bazel`: `bazel_dep(bazel_esp_idf)` + `local_path_override("../..")`, its own `git_override(bazel_cc_hermetic)`, `bazel_skylib` for the analysis test; the h2 example adds `esp_idf.components(...)` + `use_repo(esp_idf, "idf_components")` — both pins are the H1 merge commit `b7d08c0` (the red commit's `c924475` predates H1 and failed module resolution); both register the root python/cc hub toolchains and the rules_foreign_cc tools tags, as every other example does
+  - [x] Fix chip-specific gaps for esp32c6 / esp32h2 in the predecessor rules (n3 source path, n6 prebuilt path) where the tests find them — `CHIPS` data first, rule code only where data cannot do it — no chip data was wrong; the tests found four bug-level gaps in predecessor code instead, each recorded in `docs/deferred-answers/` (libs link group, hub naming, qemu zig target, plus the API layer)
   - [x] Acceptance: `examples/zigbee_ed_esp32c6` `//:zigbee_ed_esp32c6_elf_machine_test` passes — 4/4 green
   - [x] Acceptance: `examples/zigbee_ed_esp32c6` `//:zigbee_ed_esp32c6_image_test` passes — 4/4 green
   - [x] Acceptance: `examples/zigbee_ed_esp32c6` `//:zigbee_ed_esp32c6_symbols_test` passes — asserts `esp_zigbee_init` (deferred answer `docs/deferred-answers/2026-12-19-esp-idf-n9-prebuilt-zigbee-api.md`)
   - [x] Acceptance: `examples/zigbee_ed_esp32c6` `//:zigbee_ed_esp32c6_qemu_unsupported_test` passes
-  - [ ] Acceptance: `examples/zigbee_zc_esp32h2` `//:zigbee_zc_esp32h2_elf_machine_test` passes
-  - [ ] Acceptance: `examples/zigbee_zc_esp32h2` `//:zigbee_zc_esp32h2_image_test` passes
-  - [ ] Acceptance: `examples/zigbee_zc_esp32h2` `//:zigbee_zc_esp32h2_symbols_test` passes
-  - [ ] Acceptance: `examples/zigbee_zc_esp32h2` `//:zigbee_zc_esp32h2_qemu_unsupported_test` passes
+  - [x] Acceptance: `examples/zigbee_zc_esp32h2` `//:zigbee_zc_esp32h2_elf_machine_test` passes — 4/4 green
+  - [x] Acceptance: `examples/zigbee_zc_esp32h2` `//:zigbee_zc_esp32h2_image_test` passes
+  - [x] Acceptance: `examples/zigbee_zc_esp32h2` `//:zigbee_zc_esp32h2_symbols_test` passes — asserts `esp_zb_init` (the compat API, enabled by `CONFIG_ZB_SDK_1xx=y`)
+  - [x] Acceptance: `examples/zigbee_zc_esp32h2` `//:zigbee_zc_esp32h2_qemu_unsupported_test` passes
 - [wf 4] ⬜ `/pr-wrap #glm` Wrap — validate, clean up, verification, docs, then open the PR ready ·
   - [ ] Verification executed — result recorded
   - [ ] `docs/features/zigbee.md` — create it from the PRD: which chip and path each role uses, the Zigbee sdkconfig, the pinned libraries
@@ -56,6 +56,13 @@ State A below is distilled from that file. Do not duplicate grep traces or file 
 - `docs/deferred-answers/2026-12-19-esp-idf-n9-libs-link-group.md` — the n6 libs generator's link
   group now covers every shipped archive (a file beyond this changeset's declared rule list; the
   ZED firmware cannot link without it).
+
+- `docs/deferred-answers/2026-12-19-esp-idf-n9-components-hub-naming.md` — the components hub's
+  subpackages expose a `filegroup` instead of an `alias` (aliases are transparent in analysis;
+  two managed components collided on the name `src`).
+- `docs/deferred-answers/2026-12-19-esp-idf-n9-qemu-zig-target.md` — the QEMU deps build now
+  prefers the toolchain's declared target triple (the hub never set `target_gnu_system_name`, so
+  every fresh build produced a triple zig 0.17.1 rejects).
 
 ## Prerequisites
 
