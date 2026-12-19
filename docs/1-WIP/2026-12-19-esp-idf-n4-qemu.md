@@ -1,0 +1,269 @@
+# Changeset: QEMU built from source and `esp_idf_qemu_test` — firmware boots in CI
+
+**Date**: 2026-12-19
+**Status**: 🚧 In Progress
+**Type**: Feature
+**Behaviour**: adds
+**Complexity**: 5 — new archives (Espressif QEMU source, glib, pixman, zlib, maybe libgcrypt) built with `rules_foreign_cc` on two host platforms, a new public test rule, a design the changeset records as unsettled until its first milestone (the hermetic-dependency spike)
+
+## Workflow
+
+- [wf 1] ✅ 2026-12-19 `/plan-red` Plan — PRD, changeset, initial discovery · PRD + this file — commit 1
+  - [x] Record initial discovery
+  - [x] Cross-check docs/todo/ and docs/code-issues/
+  - [x] Create/update PRD documentation
+  - [x] Create changeset
+- [wf 2] ⬜ `/plan-red` Red — acceptance and failing tests, committed ·
+  - [ ] Build and baseline healthy (Step 7)
+  - [ ] Create failing acceptance tests
+  - [ ] Run acceptance tests (verify they fail)
+  - [ ] TDD Red — write failing unit/integration tests
+  - [ ] Tests committed with the changeset
+- [wf 3] ⬜ `/green #glm` Green — implement until every red test passes ·
+  - [ ] If a QEMU dependency (glib, pixman, zlib, libgcrypt) cannot be built hermetically on Linux x86_64 or macOS arm64, halt this row ⛔ for the developer — never host libraries, never the prebuilt Espressif QEMU.
+  - [ ] Milestone 1 (spike): build Espressif QEMU `esp-develop-9.2.2-20260417` with `rules_foreign_cc` on the zig host toolchain, `--target-list=xtensa-softmmu,riscv32-softmmu`, SDL, audio, slirp, gtk, vnc and opengl off; glib, pixman, zlib from pinned sources (meson wraps with hashes, or BCR modules); find out whether the esp32 machine needs libgcrypt and build it if so. Prove it on Linux x86_64 locally and on macOS arm64 through `#forcebuild`. Record the dependency list and where each comes from in `## Decisions & Trade-offs`
+  - [ ] Milestone 2: `esp_idf/qemu/` — repos (every archive pinned with sha256) and `//esp_idf/qemu:qemu_system_xtensa`, `//esp_idf/qemu:qemu_system_riscv32`
+  - [ ] Milestone 3: `esp_idf/private/qemu_runner.py` — merges the flash image (`idf_python -m esptool merge-bin --fill-flash-size 4MB` with `flash_args`), runs `qemu-system-<arch> -nographic -machine <qemu_machine> -drive file=…,if=mtd,format=raw -nic none`, reads the UART, passes when every `expect` string appears in order before `timeout_s`, kills QEMU, prints the UART log on failure
+  - [ ] Milestone 4: `esp_idf/private/qemu_test.bzl` — `esp_idf_qemu_test(name, firmware, expect, timeout_s = 30)`; picks the QEMU binary from `CHIPS[chip].arch`; fails at analysis for a chip with `qemu_machine = None` with a message that names the chip; exported from `esp_idf/defs.bzl`
+  - [ ] Milestone 5: `examples/hello_esp32:boot_test`
+  - [ ] Acceptance: `//esp_idf/private:qemu_runner_test` passes
+  - [ ] Acceptance: `//esp_idf/tests:qemu_test_unsupported_chip_test` passes
+  - [ ] Acceptance: `//esp_idf/qemu:qemu_machines_test` passes (Linux x86_64 and macOS arm64)
+  - [ ] Acceptance: `examples/hello_esp32` `//:boot_test` passes
+- [wf 4] ⬜ `/pr-wrap #glm` Wrap — validate, clean up, verification, docs, then open the PR ready ·
+  - [ ] Verification executed — result recorded
+  - [ ] `docs/features/qemu-tests.md` — create it from the PRD: `esp_idf_qemu_test`, supported chips, what a failure prints
+  - [ ] `docs/architecture.md` — apply the `### Architecture Update`
+  - [ ] `README.md` — a boot-test example next to the firmware example
+  - [ ] `docs/changelog/2026-12-19-esp-idf-qemu.md` — the PRD's changelog entry
+  - [ ] `docs/changesets/2026-12-19-esp-idf-n4-qemu.md` — the history entry
+  - [ ] (optional) `/validate-changes` risk pass — run if the Green row touched files outside `## Affected Files and Docs`
+
+## Initial Discovery
+
+Full codebase exploration that grounded this plan:
+[initial-discovery.md](./2026-12-19-esp-idf-n4-qemu-initial-discovery.md).
+
+State A below is distilled from that file. Do not duplicate grep traces or file dumps here.
+
+## Prerequisites
+
+### Deferred TODOs
+
+*(Scanned `docs/todo/`: empty.)*
+
+### Code Issues
+
+*(Scanned `docs/code-issues/`: empty.)*
+
+## Affected Files and Docs
+
+- **QEMU build**: `esp_idf/qemu/` (new: repo rules, BUILD files, pinned dependency sources)
+- **Root module**: `MODULE.bazel` — the QEMU and dependency repos (through the `esp_idf` extension or BCR `bazel_dep`s)
+- **Rules**: `esp_idf/private/qemu_test.bzl`, `esp_idf/private/qemu_runner.py` (new); `esp_idf/defs.bzl` (export)
+- **Tests**: `esp_idf/private/qemu_runner_test.sh` + a fake emulator script; `esp_idf/tests/fake_firmware.bzl`, `esp_idf/tests/BUILD.bazel` (new; the helper is reused by n5); `esp_idf/qemu/qemu_machines_test.sh`
+- **Examples**: `examples/hello_esp32/BUILD.bazel` — `boot_test`
+- **Docs** (at wrap): `docs/features/qemu-tests.md` (new), `docs/architecture.md`, `README.md`, history entries
+
+## Related Feature Documentation
+
+- PRD: [PRD-2026-12-19-esp-idf-n4-qemu.md](./PRD-2026-12-19-esp-idf-n4-qemu.md)
+- Design: [2026-12-19-bazel-esp-idf-design.md](../superpowers/specs/2026-12-19-bazel-esp-idf-design.md) §8, §9
+- Plan: [2026-12-19-bazel-esp-idf-plan.md](../superpowers/plans/2026-12-19-bazel-esp-idf-plan.md) node E4
+
+## Summary
+
+Espressif's QEMU fork is built from source with hermetic dependencies, for xtensa and riscv32.
+`esp_idf_qemu_test(name, firmware, expect, timeout_s)` boots any `EspIdfFirmwareInfo` firmware in
+it and passes when the expected UART lines appear in order. esp32 and esp32c3 are supported;
+esp32c6 and esp32h2 fail at analysis.
+
+## Background
+
+Design G12: PR checks must prove the firmware boots. The prebuilt Espressif QEMU loads 14+ host
+shared libraries (SDL2, slirp, pulseaudio, sndfile, FLAC, vorbis, …); the spike needed all of them
+(§8). So QEMU is built from source on the zig host toolchain. Its dependencies (glib, pixman, zlib,
+maybe libgcrypt) are the risk the design names.
+
+## Scope
+
+- **QEMU**: `esp-develop-9.2.2-20260417`, xtensa + riscv32 softmmu, minimal features, built from source
+- **Rule**: `esp_idf_qemu_test` and its runner
+- **Examples**: `examples/hello_esp32:boot_test`
+- **Testing**: 3 root tests, 1 example test
+- **Docs**: `docs/features/qemu-tests.md`, `docs/architecture.md`, `README.md` at wrap
+
+## Technical Changes
+
+### State A (Current)
+
+- After n3's Green: `esp_idf_firmware` (source path) returns `EspIdfFirmwareInfo`;
+  `examples/hello_esp32:hello_esp32_src` is a real esp32 firmware; n2's zig host toolchains,
+  `rules_foreign_cc` tools and `idf_python` (with esptool) exist; `CHIPS[chip].qemu_machine` is
+  `"esp32"`, `"esp32c3"` or `None`.
+- No QEMU in the module.
+
+### State B (Target)
+
+- `//esp_idf/qemu:qemu_system_xtensa` and `:qemu_system_riscv32`: QEMU binaries built from the
+  pinned Espressif source with `--target-list=xtensa-softmmu,riscv32-softmmu`, no SDL, audio,
+  slirp, gtk, vnc or opengl; dependencies built from pinned sources; no host library linked (the
+  binary loads only the host libc / libSystem).
+- `esp_idf_qemu_test(name, firmware, expect: list[str], timeout_s: int = 30)`:
+  1. merges `flash_args` into one 4 MB image (`esptool merge-bin --fill-flash-size 4MB`);
+  2. runs `qemu-system-<arch> -nographic -machine <qemu_machine> -drive
+     file=<image>,if=mtd,format=raw -nic none`;
+  3. passes when each `expect` string appears on the UART, in order, before the timeout; else fails
+     and prints the UART log.
+- A firmware whose chip has `qemu_machine = None` → analysis error naming the chip.
+
+### Delta (What's Changing)
+
+#### `esp_idf/qemu/`
+- **Implementation**: QEMU and its dependency builds.
+
+#### `esp_idf/private/qemu_test.bzl`, `esp_idf/private/qemu_runner.py`, `esp_idf/defs.bzl`
+- **API**: `esp_idf_qemu_test`.
+
+#### `esp_idf/tests/fake_firmware.bzl`
+- **Test helper**: `fake_esp_idf_firmware(name, chip)` returns `EspIdfFirmwareInfo` from tiny
+  checked-in files; used by the analysis test here and by n5.
+
+#### `examples/hello_esp32/BUILD.bazel`
+- **Integration**: `boot_test` on `:hello_esp32_src`.
+
+### Architecture Update
+
+- **Doc:** `docs/architecture.md` — new section "QEMU"
+- **Update:** QEMU is built from source on the host toolchain (why: the prebuilt needs host
+  libraries); where each dependency comes from; `esp_idf_qemu_test` reads only
+  `EspIdfFirmwareInfo` and `CHIPS`.
+
+## Verification
+
+**Method:** V1 fail→pass — 3 root tests and 1 example test.
+**Command:** `bazel test //esp_idf/...`; `tests/run_examples.sh hello_esp32`; on macOS arm64 the
+CI run started by `#forcebuild`.
+**Before:** *(recorded in commit 2)* — failing: `qemu_runner_test` (the runner stub exits 1 "not
+implemented (TODO(pr-4))", so the missing-expect case prints no UART log and no timeout message);
+`qemu_test_unsupported_chip_test` (the stub rule does not fail at analysis);
+`qemu_machines_test` (the QEMU targets are placeholder scripts that exit 1); `boot_test` (stub).
+**After:** all pass on Linux x86_64; `qemu_machines_test` and `boot_test` also pass on macOS arm64.
+
+## Testing Plan
+
+### Testing Strategy
+
+**The PR's tests**: `bazel test //esp_idf/...`; `tests/run_examples.sh hello_esp32` (touched).
+
+**Primary test approach:** the runner logic is tested fast and deterministically against a fake
+emulator script (like `bazel_cc_hermetic`'s `uart_run_test`); the QEMU build by asking the binaries
+for their machines; the whole chain by a real boot in the example.
+
+**Stubs in pass 2.** `esp_idf_qemu_test` returns a test script that exits 1 with "not implemented
+(TODO(pr-4))"; `qemu_runner.py` exits 1 the same way; `//esp_idf/qemu:qemu_system_*` are
+placeholder scripts. Root `bazel build //...` stays green on stubs.
+
+### Testing Options Analysis
+
+#### Option 1: Fake emulator + machine query + real boot (chosen)
+**Test level**: Root-module tests + example workspace
+**Assertions**:
+- ordered expects all present → pass; one expect never appears → fail within the timeout, and the
+  output contains the UART log and the missing expect; expects out of order → fail
+- `qemu-system-xtensa -machine help` lists `esp32`; `qemu-system-riscv32 -machine help` lists
+  `esp32c3`; `--version` reports 9.2.2
+- analysis of `esp_idf_qemu_test` on a fake esp32c6 firmware fails with a message naming `esp32c6`
+- `boot_test` sees `ESP-IDF v6.1.1 2nd stage bootloader`, `Calling app_main()`,
+  `Hello from bazel_esp_idf`
+
+#### Option 2: Only the real boot
+**Trade-offs**: slow and cannot show the failure path deterministically. Kept as the acceptance
+test, not the only test.
+
+### Testing Principles Applied
+
+- Hermetic: QEMU and its libraries come from pinned sources; no host library.
+- Deterministic: the failure path is tested with a fake emulator, not with a real timeout race.
+
+## Acceptance Tests
+
+- **Root-module test**: `//esp_idf/private:qemu_runner_test`
+- **Root-module test**: `//esp_idf/tests:qemu_test_unsupported_chip_test`
+- **Root-module test**: `//esp_idf/qemu:qemu_machines_test`
+- **Example**: `examples/hello_esp32` `//:boot_test`
+
+## Technical Debt & Production Readiness
+
+- The QEMU build is long cold; it is cached after the first build.
+- Linux arm64 is proven only when n10 adds that runner.
+
+## Decisions & Trade-offs
+
+- **Halt condition (developer's decision, not a deferred answer):** If a QEMU dependency (glib,
+  pixman, zlib, libgcrypt) cannot be built hermetically on Linux x86_64 or macOS arm64, halt this
+  row ⛔ for the developer — never host libraries, never the prebuilt Espressif QEMU.
+- **Complexity 5 — boundary warning, kept.** The spike result decides the dependency layout, so the
+  design is unsettled until Milestone 1. The QEMU build and the test rule stay together because the
+  rule has no proof without a QEMU.
+- **The fake firmware helper lives here** (`esp_idf/tests/fake_firmware.bzl`) because this node
+  needs it first; n5 reuses it.
+
+## Inherited Dependencies — do not implement here
+
+| Symbol / module | Owned by | State during this PR's green | What this PR does |
+|---|---|---|---|
+| `EspIdfFirmwareInfo` | n3 | real after n3's Green | reads `chip`, `flash_args` |
+| `esp_idf_firmware`, `examples/hello_esp32:hello_esp32_src` | n3 | real after n3's Green | boots it |
+| `esp_idf/defs.bzl` | n3 | real after n3's Green | adds the `esp_idf_qemu_test` export only |
+| `CHIPS` (`arch`, `qemu_machine`) | n2 | real | reads them |
+| zig host toolchains, `rules_foreign_cc` tools, `idf_python` (esptool) | n2 | real | builds QEMU with them; merges the image |
+
+**Greenable independently?** no — needs n3 green (a real firmware to boot).
+
+## Stack Context
+
+**Stack**: bazel_esp_idf · slug **`#esp-idf`** — this PR is **4 of 10** · #pending
+**Branch**: `pr-4-esp-idf` · **Base**: `pr-3-esp-idf`
+**Successor**: `pr-5-esp-idf`. This PR's own GitHub URL is recorded here after submit.
+**Kind**: feature · behaviour-adds — the `Type` from the header
+**Workflow**: preset `feature` · planned by `/plan-red` · pass-2 = stubs for the owned surface + failing tests — the rows themselves are this changeset's `## Workflow`
+
+Why the boundary falls here: the emulator and the one rule that uses it; every boot test of a later
+node goes through this surface.
+
+### Owned API surface
+
+- `esp_idf/qemu/` — `//esp_idf/qemu:qemu_system_xtensa`, `//esp_idf/qemu:qemu_system_riscv32`
+- `esp_idf_qemu_test` (`esp_idf/private/qemu_test.bzl`, export in `esp_idf/defs.bzl`)
+- `esp_idf/private/qemu_runner.py`
+- `esp_idf/tests/fake_firmware.bzl` (`fake_esp_idf_firmware`)
+- `examples/hello_esp32:boot_test`
+
+### Green wave
+
+**Wave:** 4 of 8
+**Node:** n4
+**Concurrent with:** n5
+**Blocks:** n6 (`boot_test_pre` needs `esp_idf_qemu_test`), n7 (`boot_test` on esp32c3)
+
+Real dependency edges, as opposed to the branch line:
+
+    n1 → n2    n2 → n3, n6    n3 → n4, n5, n6    n4 → n6, n7    n6 → n7, n8    n8 → n9    n1…n9 → n10
+
+### Greenable independently?
+
+**no — blocked by n3** (`pr-3-esp-idf`): `boot_test` boots `:hello_esp32_src`, n3's firmware; the
+root tests need n3's `EspIdfFirmwareInfo` (a real provider definition already in n3's stubs). A test
+still red for that reason is blocked-on-n3, not a failure.
+
+### Trunk-merge safety
+
+**When this PR merges alone:** `bazel build //...` and `bazel test //...` in the root pass (the
+QEMU build is cached in CI); `examples/hello_esp32` stays green with `boot_test` added and passing;
+the other examples are unchanged.
+
+## References
+
+- Design: [2026-12-19-bazel-esp-idf-design.md](../superpowers/specs/2026-12-19-bazel-esp-idf-design.md)
+- Plan: [2026-12-19-bazel-esp-idf-plan.md](../superpowers/plans/2026-12-19-bazel-esp-idf-plan.md)
