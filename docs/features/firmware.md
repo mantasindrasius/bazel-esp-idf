@@ -118,8 +118,12 @@ esp32c3), the QEMU binary and machine (`qemu-system-xtensa -machine esp32` /
 |------|------|-------|-----------|
 | esp32 | xtensa | ✅ both paths | ✅ both paths |
 | esp32c3 | riscv32 | ✅ both paths | ✅ both paths |
-| esp32c6 | riscv32 | toolchains declared | not yet proven |
-| esp32h2 | riscv32 | toolchains declared | not yet proven |
+| esp32c6 | riscv32 | ✅ prebuilt path (Zigbee ZED) | ❌ no QEMU machine |
+| esp32h2 | riscv32 | ✅ source path (Zigbee ZC) | ❌ no QEMU machine |
+
+esp32c6 and esp32h2 are **build-only** chips: Espressif's QEMU has no machine for either, and an
+`esp_idf_qemu_test` on such a firmware fails at analysis with a message that names the chip. The
+Zigbee roles are their proven paths — see [Zigbee](zigbee.md).
 
 One Bazel invocation may build firmwares for several chips: the source-path action puts only its
 chip's compiler `bin/` on `PATH`, and IDF selects the compiler by name — `examples/hello_esp32c3`
@@ -199,6 +203,11 @@ The consumer `MODULE.bazel` setup is the one in [`README.md`](../../README.md#co
   (`qemu-system-riscv32 -machine esp32c3`).
 - ✅ The same workspace builds an esp32 firmware in the same `bazel test //...`; each chip's ELF
   has its own architecture (esp32 e_machine 94, esp32c3 e_machine 243).
+- ✅ `examples/zigbee_ed_esp32c6` (esp32c6, prebuilt path) and
+  `examples/zigbee_zc_esp32h2` (esp32h2, source path) build Zigbee firmwares — e_machine 243
+  ELFs, valid chip images, the Zigbee entry symbol linked (see [Zigbee](zigbee.md)).
+- ✅ An `esp_idf_qemu_test` on an esp32c6 or esp32h2 firmware fails at analysis and names the
+  chip.
 
 ### Hermeticity
 
@@ -207,6 +216,7 @@ The consumer `MODULE.bazel` setup is the one in [`README.md`](../../README.md#co
 
 ## Related Documentation
 
+- [Zigbee](zigbee.md) — the Zigbee end device and coordinator on the build-only chips.
 - [Architecture](../architecture.md) — the two build paths: the source build's five stages, the
   generated prebuilt libs, and the build action's environment.
 - [Components](components.md) — `esp_idf_component`, managed components and the lock refresh.
