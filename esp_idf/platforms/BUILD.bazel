@@ -1,7 +1,12 @@
 # One platform for each chip of esp_idf/chips.bzl: an Espressif SoC with no operating system.
-# TODO(pr-2): the three riscv32 chips share cpu + os here; pick each chip's own toolchain the way
-# bazel_cc_hermetic's hub platforms do (a per-target constraint, cc_hermetic issue #34) when the
-# chip targets land.
+#
+# The constraints are the cpu plus os:none, exactly the cc.target constraints of MODULE.bazel, so
+# the platform resolves the chip's registered toolchain. The three riscv32 chips share the same
+# riscv32 gcc and the same constraints — no per-chip constraint value is needed, and it would not
+# be portable: the hub scopes its per-target constraint values per workspace
+# (target_bazel_esp_idf__<chip> in a consumer, target_<chip> in this module's own root), so a
+# label into the hub could not be written once for both. The chip among the three is chosen by
+# IDF (IDF_TARGET) or the prebuilt libs, not by the compiler.
 package(default_visibility = ["//visibility:public"])
 
 platform(

@@ -77,3 +77,10 @@ are unaffected (all five re-ran green).
   (`_split_compiler_env`, `_compiler_env_args_lines`, the `:compiler_env_*` args entries) come out.
 - Pick (c) hardcoded path: replace the example's `env` value with the literal canonical repo path;
   the `cc/` helper becomes unused and can go in the same commit.
+
+**Progress:** `bazel_esp_idf` PR #2 builds on the record's pick: its gcc 15 chip compilers
+(`xtensa_esp_gcc`, `riscv32_esp_gcc`) declare `cc.compiler(env = {"GCC_EXEC_PREFIX": "{archive_root}/lib/gcc/"})`
+in `MODULE.bazel`, and the chip toolchains compile and link the `examples/toolchains` ELFs green in
+`fastbuild`, `-c opt` and `--force_pic` modes (`tests/run_examples.sh toolchains`). The record stays
+open for `/review-deferred-answers`.
+

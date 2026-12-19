@@ -10,9 +10,11 @@ module(
 
 # The root module's own test drives tests/run_examples.sh (the shared example runner).
 bazel_dep(name = "rules_shell", version = "0.10.0")
+
 # The platforms of the chips, and the rules the root module's tests use. All three are already in
 # the module graph through bazel_cc_hermetic.
 bazel_dep(name = "platforms", version = "1.1.0")
+
 bazel_dep(name = "bazel_skylib", version = "1.9.2", dev_dependency = True)
 
 # The chip gcc toolchains and the zig host toolchains are declared through bazel_cc_hermetic's cc
@@ -25,6 +27,7 @@ git_override(
     commit = "b7d08c050f69ff80b3ee66dc7b5e1ef5fdaa93e2",
     remote = "https://github.com/mantasindrasius/bazel-cc-hermetic.git",
 )
+
 bazel_dep(name = "rules_python", version = "2.5.0")
 bazel_dep(name = "rules_foreign_cc", version = "0.17.0")
 
@@ -82,7 +85,6 @@ cc.archive(
     strip_prefix = "riscv32-esp-elf",
     urls = ["https://github.com/espressif/crosstool-NG/releases/download/esp-15.2.0_20251204/riscv32-esp-elf-15.2.0_20251204-aarch64-apple-darwin.tar.xz"],
 )
-
 cc.compiler(
     name = "xtensa_esp_gcc",
     archive = "xtensa_esp_gcc",
@@ -172,13 +174,11 @@ cc.archive(
     strip_prefix = "zig-aarch64-macos-0.17.1",
     urls = ["https://ziglang.org/download/0.17.1/zig-aarch64-macos-0.17.1.tar.xz"],
 )
-
 cc.compiler(
     name = "zig",
     archive = "zig",
     family = "zig",
 )
-
 cc.target(
     name = "linux_x86_64",
     compiler = "zig",

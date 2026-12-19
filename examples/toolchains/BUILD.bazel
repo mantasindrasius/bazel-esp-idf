@@ -1,8 +1,19 @@
 load("@bazel_cc_hermetic//cc:defs.bzl", "platform_binary")
 load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
+load("@rules_foreign_cc//foreign_cc:defs.bzl", "cmake")
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
 
 CHECKS = "@bazel_cc_hermetic//tests/checks"
+
+# The Milestone 7 probe: built by the `build //...` run_examples.modes mode, this target fails
+# unless the resolved cmake is the pinned binary 4.0.7 (see CMakeLists.txt).
+filegroup(
+    name = "cmake_probe_srcs",
+    srcs = [
+        "CMakeLists.txt",
+        "probe.c",
+    ],
+)
 
 # The e_machine of each chip's ELF: 94 (EM_XTENSA) for esp32, 243 (EM_RISCV) for the riscv chips.
 _CHIPS = {
@@ -34,3 +45,15 @@ cc_binary(
     ],
     data = [":hello_" + chip],
 ) for chip, machine in _CHIPS.items()]
+
+# The pinned cmake of the source-path build, resolved through the registered rules_foreign_cc
+# toolchains: the version check in CMakeLists.txt fails the build unless the binary 4.0.7 won,
+# and the Ninja generator pins the build program to the ninja binary 1.12.1 (the noop make stub
+# would fail "Unix Makefiles").
+cmake(
+    name = "cmake_probe",
+    generate_args = ["-GNinja"],
+    lib_name = "libcmake_probe",
+    lib_source = ":cmake_probe_srcs",
+    tags = ["manual"],
+)

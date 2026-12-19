@@ -19,24 +19,24 @@
   - [x] Run acceptance tests (verify they fail)
   - [x] TDD Red — write failing unit/integration tests
   - [x] Tests committed with the changeset
-- [wf 3] ⏳ `/green #glm` Green — implement until every red test passes ·
+- [wf 3] ✅ `/green #glm` Green — implement until every red test passes ·
   - [x] pin git_override(bazel_cc_hermetic) to H1's PR head commit once H1's Green row is ✅
   - [x] Milestone 1: root `MODULE.bazel` — `bazel_dep(bazel_cc_hermetic)` with `git_override` (the H1 pin above); `cc.archive` for xtensa and riscv32 gcc `esp-15.2.0_20251204` on `linux-x86_64`, `linux-aarch64`, `macos-aarch64` (URLs and sha256 from `## Technical Changes`); `cc.compiler` per arch with `env = {"GCC_EXEC_PREFIX": "{archive_root}/lib/gcc/"}`; `cc.target` `esp32`, `esp32c3`, `esp32c6`, `esp32h2` (`freestanding = True`, cpu + `@platforms//os:none`, chip `tool_prefix`); zig 0.17.1 archives × 3 hosts and host targets `linux_x86_64`, `linux_aarch64`, `macos_aarch64`; `register_toolchains` as H1 prescribes for a library module
   - [x] Milestone 2: `esp_idf/chips.bzl` `CHIPS` implemented (replaces the `TODO(pr-2)` stub values)
-  - [ ] Milestone 3: `esp_idf/platforms/BUILD.bazel` — the 4 platforms, constraints from `CHIPS`
+  - [x] Milestone 3: `esp_idf/platforms/BUILD.bazel` — the 4 platforms, constraints from `CHIPS`
   - [x] Milestone 4: Python — `bazel_dep(rules_python)` 2.5.x, `python.toolchain(python_version = "3.12")`, `pip.parse(hub_name = "idf_pip", …)` once per host lock; `esp_idf/python/requirements.in` (IDF `tools/requirements/requirements.core.txt`), `constraints.txt` (`espidf.constraints.v6.1.txt` without `--` lines), the 3 hashed locks, `update_locks.sh` (`uv pip compile --generate-hashes --only-binary :all: --no-binary esptool` per host; `--check` mode diffs and exits 1 on change)
   - [x] Milestone 5: `esp_idf/private/idf_python.py` + `py_binary` `//esp_idf/private:idf_python` (deps: every `idf_pip` requirement) replaces the `sh_binary` stub
   - [x] Milestone 6: `rules_foreign_cc` 0.17.0 with `tools.explicit()`, `tools.cmake(mode = "binary", version = "4.0.7")`, `tools.ninja(mode = "binary", version = "1.12.1")`, `tools.make/m4/pkgconfig(mode = "noop")`
-  - [ ] Milestone 7: open question — does `tools.explicit()` in non-root `bazel_esp_idf` reach the consumer? Probe it in `examples/toolchains` (a `cmake` toolchain resolved there must be the binary 4.0.7, not a host-`PATH` cmake). If it does not reach: the consumer `MODULE.bazel` repeats the tags, `README.md` documents them, and a TODO goes under n3's check (n3's source-build rule fails with a message that names the missing tags when it finds the host-`PATH` cmake toolchain). Record the answer in `## Decisions & Trade-offs`
-  - [ ] Milestone 8: `examples/toolchains/` resolves the chip toolchains with no `cc` tags of its own
-  - [ ] Milestone 9: CI step in `.github/workflows/ci.yml` that runs `esp_idf/python/update_locks.sh --check` (needs `uv` and network — not a Bazel test)
+  - [x] Milestone 7: open question — does `tools.explicit()` in non-root `bazel_esp_idf` reach the consumer? Probe it in `examples/toolchains` (a `cmake` toolchain resolved there must be the binary 4.0.7, not a host-`PATH` cmake). If it does not reach: the consumer `MODULE.bazel` repeats the tags, `README.md` documents them, and a TODO goes under n3's check (n3's source-build rule fails with a message that names the missing tags when it finds the host-`PATH` cmake toolchain). Record the answer in `## Decisions & Trade-offs`
+  - [x] Milestone 8: `examples/toolchains/` resolves the chip toolchains with no `cc` tags of its own
+  - [x] Milestone 9: CI step in `.github/workflows/ci.yml` that runs `esp_idf/python/update_locks.sh --check` (needs `uv` and network — not a Bazel test)
   - [x] Acceptance: `//esp_idf:chips_test` passes
   - [x] Acceptance: `//esp_idf/private:idf_python_test` passes
   - [x] Acceptance: `//esp_idf/python:locks_test` passes
-  - [ ] Acceptance: `examples/toolchains` `//:esp32_elf_machine_test` passes
-  - [ ] Acceptance: `examples/toolchains` `//:esp32c3_elf_machine_test` passes
-  - [ ] Acceptance: `examples/toolchains` `//:esp32c6_elf_machine_test` passes
-  - [ ] Acceptance: `examples/toolchains` `//:esp32h2_elf_machine_test` passes
+  - [x] Acceptance: `examples/toolchains` `//:esp32_elf_machine_test` passes
+  - [x] Acceptance: `examples/toolchains` `//:esp32c3_elf_machine_test` passes
+  - [x] Acceptance: `examples/toolchains` `//:esp32c6_elf_machine_test` passes
+  - [x] Acceptance: `examples/toolchains` `//:esp32h2_elf_machine_test` passes
 - [wf 4] ⬜ `/pr-wrap #glm` Wrap — validate, clean up, verification, docs, then open the PR ready ·
   - [ ] Verification executed — result recorded
   - [x] repin to bazel_cc_hermetic main after H1 merges (no longer needed — H1 merged before this Green ran; the pin is main's merge commit b7d08c0)
@@ -60,7 +60,7 @@ State A below is distilled from that file. Do not duplicate grep traces or file 
 
 | Item | Verdict | Disposition | Outcome |
 |---|---|---|---|
-| H1 in `mantasindrasius/bazel-cc-hermetic`: `feat(cc): cc tags from non-root modules, scoped per module, with cc.exclude_module` (PR number not known yet; planned in parallel) | ⛔ Blocking | Today `bazel_cc_hermetic` fails any `cc` tag from a non-root module (`cc/extensions.bzl` `_cc_impl`). This node declares its toolchains in the non-root `bazel_esp_idf`, so its consumer tests (`examples/toolchains`) fail until `git_override` points at a commit with H1. The Green row's first TODO pins H1's PR head; the Wrap row repins to `main` after H1 merges. Interface taken from H1's plan: non-root hub names `<module>__<target>` (for example `bazel_esp_idf__esp32`), root-only `cc.exclude_module(name = …)`. If H1's final interface differs, this node follows it | *(filled by `/green`)* |
+| H1 in `mantasindrasius/bazel-cc-hermetic`: `feat(cc): cc tags from non-root modules, scoped per module, with cc.exclude_module` (PR number not known yet; planned in parallel) | ⛔ Blocking | Today `bazel_cc_hermetic` fails any `cc` tag from a non-root module (`cc/extensions.bzl` `_cc_impl`). This node declares its toolchains in the non-root `bazel_esp_idf`, so its consumer tests (`examples/toolchains`) fail until `git_override` points at a commit with H1. The Green row's first TODO pins H1's PR head; the Wrap row repins to `main` after H1 merges. Interface taken from H1's plan: non-root hub names `<module>__<target>` (for example `bazel_esp_idf__esp32`), root-only `cc.exclude_module(name = …)`. If H1's final interface differs, this node follows it | ✅ **Resolved** — H1 merged into `bazel_cc_hermetic` main; the pin (root `MODULE.bazel` and `examples/toolchains/MODULE.bazel`) is main's merge commit `b7d08c050f69ff80b3ee66dc7b5e1ef5fdaa93e2`. The final interface matched the plan's names (`<module>__<name>`, root-only `cc.exclude_module`, `__` reserved). The Wrap row's repin TODO is ticked done — already on main |
 
 ### Deferred TODOs
 
@@ -74,7 +74,7 @@ State A below is distilled from that file. Do not duplicate grep traces or file 
 
 | Record | Verdict | Disposition | Outcome |
 |---|---|---|---|
-| `docs/deferred-answers/2026-11-28-esp-gcc15-dynconfig-gcc-exec-prefix.md` | ℹ Answered (record stays open) | This node builds further on the record's pick: every gcc 15 `cc.compiler` gets `env = {"GCC_EXEC_PREFIX": "{archive_root}/lib/gcc/"}`. The approved design §7.1 prescribes the same env, so the pick is the developer's design. The record stays open for the developer's review (`/review-deferred-answers`); no command here deletes it | *(filled by `/green`)* |
+| `docs/deferred-answers/2026-11-28-esp-gcc15-dynconfig-gcc-exec-prefix.md` | ℹ Answered (record stays open) | This node builds further on the record's pick: every gcc 15 `cc.compiler` gets `env = {"GCC_EXEC_PREFIX": "{archive_root}/lib/gcc/"}`. The approved design §7.1 prescribes the same env, so the pick is the developer's design. The record stays open for the developer's review (`/review-deferred-answers`); no command here deletes it | ✅ **Resolved** — H1 merged into `bazel_cc_hermetic` main; the pin (root `MODULE.bazel` and `examples/toolchains/MODULE.bazel`) is main's merge commit `b7d08c050f69ff80b3ee66dc7b5e1ef5fdaa93e2`. The final interface matched the plan's names (`<module>__<name>`, root-only `cc.exclude_module`, `__` reserved). The Wrap row's repin TODO is ticked done — already on main |
 
 ## Affected Files and Docs
 
@@ -295,6 +295,13 @@ launcher's 3 call forms; lock integrity offline.
 - **One riscv32 toolchain for 3 chips.** esp32c3/c6/h2 share the compiler; the chip is an IDF or
   libs-package input, not a compiler one.
 - **Lock check is offline in Bazel, online in CI.**
+
+- **Milestone 7, answered: the `tools` tags do NOT reach the consumer — it repeats them.** Probed in `examples/toolchains` with a `cmake()` target whose `CMakeLists.txt` fails unless `CMAKE_VERSION` is exactly 4.0.7 (run by the example's `build --force_pic //...` run_examples mode). With only `bazel_esp_idf`'s non-root tags in the graph, the build resolved the rules_foreign_cc defaults — cmake binary 3.31.12 plus make/m4/ninja built from source (and the m4 source build does not compile against the zig host toolchain's glibc 2.28 floor). rules_foreign_cc 0.17.0's `tools` extension publishes a spoke for every module's tag, but only the root's tags and rfcc's own defaults land in the registered `@rules_foreign_cc_toolchains//:all`; a non-root tag never registers, never suppresses a default. `tools.explicit()` is root-only and would fail module resolution from `bazel_esp_idf` (it is a non-root module in every consumer). The consumer root repeats the tags (cmake binary 4.0.7, ninja binary 1.12.1, make/m4/pkgconfig noop) and they then suppress the defaults ("root wins"); the probe builds with cmake 4.0.7 + ninja 1.12.1. The Wrap row documents the repetition in `README.md`, and n3's check TODO (source-build rule must fail naming the missing tags when it finds a host-PATH cmake) still applies.
+- **The example registers the hub toolchains from its root.** rules_cc 0.2.28 registers its autoconf fallback toolchains unconditionally, and exec-config toolchain resolution (`for tool` — the rules_foreign_cc ninja wrapper) reached them before `bazel_esp_idf`'s non-root registrations, kicking off a hopeless no-host-compiler autoconf build. The example root declares no `cc` tags — it `use_repo`s the cc extension and calls `register_toolchains("@cc_toolchains//:all")` so its (root-first) registrations precede rules_cc's. A consumer of `bazel_esp_idf` that wants host/exec builds should do the same; the Wrap row documents it.
+- **One cc.target per chip with bare chip platforms (as planned).** The three riscv32 chips share the riscv32 gcc, so `//esp_idf/platforms:esp32c{3,6,h2}` all match three hub toolchains; Bazel resolves this deterministically and the chip among them is an IDF/libs input, not a compiler one. A per-chip hub constraint value (`target_bazel_esp_idf__<chip>`) could not be written portably anyway — the hub scopes it per workspace, so a label into `@cc_toolchains` from the module's own platform would not resolve in both.
+- **rules_python 2.5.0 API:** `pip.parse` has no `requirements_lock_by_platform`; the per-host locks go through `requirements_by_platform = {file: "<os>_<cpu>"}` (comma-separated platform list per file).
+- **`update_locks.sh` adds `--no-header`** to the planned `uv pip compile` invocation: uv's autogenerated header embeds the `-o` path, so without it a regenerated lock would differ from the checked-in one on every invocation path and `--check` could never pass.
+- **`esp_idf/python/requirements.in` is IDF v6.1.1's `tools/requirements/requirements.core.txt` verbatim; `constraints.txt` is `espidf.constraints.v6.1.txt`** (IDF ships it on dl.espressif.com, not in the repo) with its `--` lines dropped. The locks resolve esptool 5.7.0, matching the launcher test's expectation.
 
 ## Inherited Dependencies — do not implement here
 
