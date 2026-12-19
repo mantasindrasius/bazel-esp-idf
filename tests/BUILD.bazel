@@ -1,0 +1,8 @@
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
+
+sh_test(
+    name = "run_examples_usage_test",
+    srcs = ["run_examples_usage_test.sh"],
+    args = ["$(rootpath run_examples.sh)"],
+    data = ["run_examples.sh"],
+)
