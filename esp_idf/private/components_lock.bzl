@@ -1,8 +1,9 @@
-"""Reads an IDF Component Manager dependencies.lock (format version 2.0.0).
+"""Reads an IDF Component Manager dependencies.lock.
 
 The parser is a pure function so a unit test reaches it without a repository
 rule. It never resolves a version: the lock is the resolution, and the build is
-a pure function of it.
+a pure function of it. It reads the `dependencies` mapping by indentation, so
+the lock format's minor bumps (2.0.0, 3.0.0, ...) do not matter.
 """
 
 def _unquote(value):

@@ -10,14 +10,17 @@
 # The target of the lock comes from $IDF_TARGET (default esp32).
 set -eu
 
-launcher=$1
-manifest_dir=${2:?usage: bazel run //esp_idf:update_components -- <directory with idf_component.yml>}
+manifest_dir=${1:?usage: bazel run //esp_idf:update_components -- <directory with idf_component.yml>}
 [ -f "$manifest_dir/idf_component.yml" ] || {
     echo "update_components: no idf_component.yml in '$manifest_dir'" >&2
     exit 2
 }
 
-: "${RUNFILES_DIR:?$0 must run through bazel run (no RUNFILES_DIR)}"
+: "${RUNFILES_DIR:=$0.runfiles}"
+[ -d "$RUNFILES_DIR" ] || {
+    echo "update_components: no runfiles directory ($RUNFILES_DIR); run through bazel run" >&2
+    exit 2
+}
 idf_root=$(find "$RUNFILES_DIR" -name IDF_ROOT -print -quit)
 [ -n "$idf_root" ] || {
     echo "update_components: the ESP-IDF tree is not in the runfiles" >&2
@@ -25,8 +28,21 @@ idf_root=$(find "$RUNFILES_DIR" -name IDF_ROOT -print -quit)
 }
 IDF_PATH=$(dirname "$idf_root")
 export IDF_PATH
+# The Component Manager reads the IDF version from `idf.py --version`, which needs IDF's own
+# tool environment; the version of the pinned tree is a property of this module (the same
+# IDF_VER the source-path build sets), so hand it over directly.
+IDF_VERSION=${IDF_VERSION:-6.1.1}
+export IDF_VERSION
 IDF_TARGET=${IDF_TARGET:-esp32}
 export IDF_TARGET
+
+# The launcher's rootpath reaches into the consuming workspace's runfiles layout, which differs
+# between this module's own workspace and a consumer's; locate it in the runfiles tree instead.
+launcher=$(find "$RUNFILES_DIR" -path '*esp_idf/private/idf_python' -print -quit)
+[ -n "$launcher" ] || {
+    echo "update_components: the hermetic idf_python launcher is not in the runfiles" >&2
+    exit 2
+}
 
 lock_dir=$(cd "$manifest_dir/.." && pwd)
 
@@ -45,7 +61,7 @@ import os
 import sys
 
 from idf_component_manager.dependencies import download_project_dependencies
-from idf_component_tools.manifest.manager import ManifestManager
+from idf_component_tools.manager import ManifestManager
 from idf_component_tools.utils import ProjectRequirements
 
 manifest_dir, lock_dir = sys.argv[1], sys.argv[2]

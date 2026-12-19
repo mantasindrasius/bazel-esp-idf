@@ -9,7 +9,6 @@ chips_table_test(name = "chips_test")
 sh_binary(
     name = "update_components",
     srcs = ["//esp_idf/private:update_components.sh"],
-    args = ["$(rootpath //esp_idf/private:idf_python)"],
     data = [
         "//esp_idf/private:idf_python",
         "@esp_idf_src//:all",
