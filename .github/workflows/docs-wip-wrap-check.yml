@@ -1,0 +1,37 @@
+# Fail a ready PR that still adds or modifies docs under docs/1-WIP/.
+# Drafts may keep their PRD, changeset and initial-discovery companion there; the wrap
+# (/wrap-context-docs) removes them before the PR leaves draft. The job always runs, so the
+# check reports on drafts too and stays visible to branch protection.
+
+name: Docs WIP wrap check
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
+
+concurrency:
+  group: docs-wip-wrap-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Skip while this pull request is a draft
+        if: github.event.pull_request.draft
+        run: echo 'Draft PR — 1-WIP documents are allowed until the PR is ready for review.'
+
+      - uses: actions/checkout@v4
+        if: github.event.pull_request.draft == false
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      # The checkout is the PR merged into its base as it is now; its first parent is that base.
+      - name: Fail if this ready PR left 1-WIP docs unwrapped
+        if: github.event.pull_request.draft == false
+        run: scripts/check-unwrapped-wip.sh --base "$(git rev-parse HEAD^1)"
