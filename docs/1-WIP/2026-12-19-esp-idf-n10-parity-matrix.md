@@ -8,14 +8,14 @@
 
 ## Workflow
 
-- [wf 1] ⏳ `/plan-ft-dev` Plan — changeset with a V3 `## Verification` and its before-state · changeset + discovery (commit 1); the before-state lands in commit 2
+- [wf 1] ✅ 2026-12-19 `/plan-ft-dev` Plan — changeset with a V3 `## Verification` and its before-state · changeset + discovery @ `1d7ea27`; before-output (1 runner, no parity job, gap test failing) + `tests/compare_parity_test.sh` — commit 2
   - [x] Record initial discovery
   - [x] Cross-check docs/todo/ and docs/code-issues/
   - [x] Create/update PRD documentation — None — Infra, no user-visible behaviour delta
   - [x] Create changeset
   - [x] State A, State B, Delta
   - [x] Milestones and Testing Plan
-  - [ ] Verification rung chosen — V3, and the before-output recorded
+  - [x] Verification rung chosen — V3, and the before-output recorded
   - [x] Rows and their TODOs written
 - [wf 2] ⬜ `/green #glm` Implement — the recorded command produces the planned after-state ·
   - [ ] Re-record the before-output on the rebased base (n1–n9 green) before any change — `## Verification` **Before**
@@ -143,10 +143,23 @@ for the new comparison script (`tests/compare_parity_test.sh`, fail→pass).
 2. `gh pr checks <this PR>` after a `#forcebuild` comment — every `ci.yml` job on 3 runners, `parity.yml`, the hermeticity job.
 3. The `parity.yml` log: for each of `partition-table.bin`, `bootloader.bin`, the app `.bin`, both sha256 and `identical` / `differs`; when any differs, the section-size and global-symbol report and the recorded reason.
 4. `sh tests/compare_parity_test.sh`.
-**Before:** *(recorded in commit 2)* — the output of command 1 on this branch at planning time,
-"no parity job", and command 4 failing (no `scripts/compare_parity.sh`). The Implement row
-re-records command 1 on its rebased base once n1–n9 are green, because at planning time the
-predecessors' CI files are still plans.
+**Before:** recorded 2026-12-19, commit 2, on this branch (n1–n9 are still red, so their CI files
+are plans; the Implement row re-records command 1 on its rebased base).
+
+1. `grep -n 'runs-on\|matrix\|container' .github/workflows/*.yml` → one line, one runner, no
+   matrix, no container:
+
+   ```
+   .github/workflows/docs-wip-wrap-check.yml:21:    runs-on: ubuntu-latest
+   ```
+
+2. No `ci.yml` on this branch yet (n1's Implement row adds it); no `parity.yml`:
+   `ls .github/workflows/` → `docs-wip-wrap-check.yml`. **No parity job.**
+3. No parity log (no job).
+4. `sh tests/compare_parity_test.sh` → exit 1: `FAIL: scripts/compare_parity.sh does not exist`.
+   The test fixes the comparator's contract on `tests/testdata/parity/`: identical outputs → exit 0
+   and `<file> … identical` per `.bin`; a differing `app.bin` → `app.bin … differs`, the fallback
+   runs and names the missing `app.elf`, non-zero exit; a missing file → exit 2.
 **After:** command 1 lists the 3 runners and the `espressif/idf:v6.1.1` container; command 2 is
 all green; command 3 shows identical sha256 for all three `.bin`s, or an equal fallback report with
 its reason recorded here; command 4 passes.
@@ -201,6 +214,10 @@ either. Rejected.
 
 ## Decisions & Trade-offs
 
+- **Red step (pass 2), decided without review:** the before-state is recorded on this branch, not
+  on a green n1–n9 (they are red now); the Implement row re-records command 1. The gap test is
+  plain `sh` run by CI, not a Bazel target, because it tests a CI script; its fixtures carry no ELF,
+  so the "differs" case proves that the fallback starts and names what it needs.
 - **Byte-identical is the goal, the fallback is documented, not silent.** If paths or the
   container environment make identical bytes impossible, the reason is written here at Implement
   time with the measured difference.
@@ -223,7 +240,7 @@ needs n3's source path).
 
 ## Stack Context
 
-**Stack**: bazel_esp_idf · slug **`#esp-idf`** — this PR is **10 of 10** · #pending
+**Stack**: bazel_esp_idf · slug **`#esp-idf`** — this PR is **10 of 10** · [#11](https://github.com/mantasindrasius/bazel-esp-idf/pull/11)
 **Branch**: `pr-10-esp-idf` · **Base**: `pr-9-esp-idf`
 **Successor**: none — top of stack. This PR's own GitHub URL is recorded here after submit.
 **Kind**: infra · behaviour-preserves — the `Type` from the header
