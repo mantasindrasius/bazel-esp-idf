@@ -11,12 +11,76 @@ and the plan in
 [`docs/superpowers/plans/2026-12-19-bazel-esp-idf-plan.md`](docs/superpowers/plans/2026-12-19-bazel-esp-idf-plan.md);
 the repository layout is in [`docs/architecture.md`](docs/architecture.md).
 
-`examples/esp_idf_legacy` is the ESP-IDF 5.5 example that moved here from `bazel_cc_hermetic`,
-with its history. Run it with:
+## What the module provides
 
-```sh
-tests/run_examples.sh esp_idf_legacy
+The module declares, in its own `MODULE.bazel`:
+
+- the **Espressif gcc chip toolchains** for esp32, esp32c3, esp32c6 and esp32h2
+  (crosstool-NG `esp-15.2.0_20251204`, the ESP-IDF v6.1.1 toolchain; every archive pinned with
+  `sha256`), registered for you — a consumer writes **no `cc` tags**;
+- one **platform per chip**: `@bazel_esp_idf//esp_idf/platforms:<chip>`;
+- the **zig 0.17.1 host toolchains** for Linux x86_64, Linux aarch64 and macOS aarch64;
+- a **hermetic Python 3.12** with the IDF v6.1.1 requirements, one fully hashed lock per host,
+  and the `@bazel_esp_idf//esp_idf/private:idf_python` launcher every IDF Python tool runs
+  through;
+- the pinned **CMake 4.0.7 and ninja 1.12.1** of the source-path build (via `rules_foreign_cc`).
+
+Feature docs: [`docs/features/toolchains.md`](docs/features/toolchains.md).
+
+## Consumer setup
+
+```python
+# MODULE.bazel
+bazel_dep(name = "bazel_esp_idf", version = "0.0.0")
+
+# bazel_cc_hermetic is not in a registry and an override only works in the root module, so a
+# consumer repeats it:
+bazel_dep(name = "bazel_cc_hermetic", version = "0.0.0")
+git_override(
+    module_name = "bazel_cc_hermetic",
+    commit = "b7d08c050f69ff80b3ee66dc7b5e1ef5fdaa93e2",
+    remote = "https://github.com/mantasindrasius/bazel-cc-hermetic.git",
+)
+
+# The chip toolchains are registered by bazel_esp_idf — no cc tags of your own.
+
+# bazel_esp_idf's rules_foreign_cc tools tags do not reach a consumer (a non-root tools tag
+# never registers a toolchain), so the consumer repeats them; the root's tags suppress the
+# rules_foreign_cc defaults:
+tools = use_extension("@rules_foreign_cc//foreign_cc:extensions.bzl", "tools")
+tools.cmake(mode = "binary", version = "4.0.7")
+tools.ninja(mode = "binary", version = "1.12.1")
+tools.make(mode = "noop")
+tools.m4(mode = "noop")
+tools.pkgconfig(mode = "noop")
+
+# For host/exec builds, register bazel_esp_idf's hub toolchains from the root, so these
+# registrations precede rules_cc's autoconf fallback (which cannot build without a host
+# compiler):
+cc = use_extension("@bazel_cc_hermetic//cc:extensions.bzl", "cc")
+use_repo(cc, "cc_toolchains")
+register_toolchains("@cc_toolchains//:all")
 ```
 
-It resolves `bazel_cc_hermetic` from GitHub through a pinned `git_override`
-(commit `c924475afcb979da43e3e6b8d22b34b04a2882f9`) in its own `examples/esp_idf_legacy/MODULE.bazel`.
+Then select a chip with its platform, e.g. in a `BUILD` file:
+
+```python
+platform_binary(
+    name = "hello_esp32",
+    platform = "@bazel_esp_idf//esp_idf/platforms:esp32",
+    ...
+)
+```
+
+The working consumer is [`examples/toolchains`](examples/toolchains/): a plain-C `cc_binary` (no
+IDF) linked for each of the four chip platforms, checked through ELF-machine tests.
+
+## Examples
+
+`examples/esp_idf_legacy` is the ESP-IDF 5.5 example that moved here from `bazel_cc_hermetic`,
+with its history; it declares its own gcc 14.4 `cc` tags and does not depend on
+`bazel_esp_idf`. Run either example with:
+
+```sh
+tests/run_examples.sh <example>
+```

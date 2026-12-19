@@ -1,0 +1,54 @@
+load("@rules_python//python:defs.bzl", "py_binary")
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
+
+package(default_visibility = ["//visibility:public"])
+
+# The hermetic Python interpreter of the ESP-IDF build (CMake gets it as -DPYTHON=…).
+# It runs through the rules_python 3.12 toolchain and can import the idf_pip hub's packages —
+# every requirement of esp_idf/python/requirements.in — and nothing else.
+py_binary(
+    name = "idf_python",
+    srcs = ["idf_python.py"],
+    main = "idf_python.py",
+    deps = [
+        "@idf_pip//click",
+        "@idf_pip//construct",
+        "@idf_pip//cryptography",
+        "@idf_pip//esp_coredump",
+        "@idf_pip//esp_idf_diag",
+        "@idf_pip//esp_idf_kconfig",
+        "@idf_pip//esp_idf_monitor",
+        "@idf_pip//esp_idf_nvs_partition_gen",
+        "@idf_pip//esp_idf_panic_decoder",
+        "@idf_pip//esp_idf_sbom",
+        "@idf_pip//esp_idf_size",
+        "@idf_pip//esptool",
+        "@idf_pip//freertos_gdb",
+        "@idf_pip//idf_component_manager",
+        "@idf_pip//idf_drivers_gdb",
+        "@idf_pip//packaging",
+        "@idf_pip//psutil",
+        "@idf_pip//pyclang",
+        "@idf_pip//pyelftools",
+        "@idf_pip//pyparsing",
+        "@idf_pip//pyserial",
+        "@idf_pip//rich",
+        "@idf_pip//rich_click",
+        "@idf_pip//setuptools",
+        "@idf_pip//tree_sitter",
+        "@idf_pip//tree_sitter_c",
+    ],
+)
+
+sh_test(
+    name = "idf_python_test",
+    srcs = ["idf_python_test.sh"],
+    args = [
+        "$(rootpath :idf_python)",
+        "$(rootpath testdata/print_argv.py)",
+    ],
+    data = [
+        "testdata/print_argv.py",
+        ":idf_python",
+    ],
+)

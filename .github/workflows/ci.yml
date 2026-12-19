@@ -51,6 +51,14 @@ jobs:
       - name: Test
         run: bazel test //... --test_output=errors
 
+      # The hashed Python locks must match the requirements: needs uv and network, so it runs
+      # as a CI step, not a Bazel test (the offline locks_test checks their integrity only).
+      - name: Python lock check
+        run: |
+          pip install 'uv==0.12.0'
+          uv --version
+          esp_idf/python/update_locks.sh --check
+
   discover:
     name: discover examples
     if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
