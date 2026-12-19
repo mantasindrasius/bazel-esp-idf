@@ -265,10 +265,14 @@ tools.make(
 tools.m4(mode = "noop")
 tools.pkgconfig(mode = "noop")
 
-# The ESP-IDF source of the source path.
+# The ESP-IDF source of the source path, and the pinned prebuilt libs packages.
 esp_idf = use_extension("//esp_idf:extensions.bzl", "esp_idf")
 use_repo(
     esp_idf,
+    "esp_idf_libs_esp32",
+    "esp_idf_libs_esp32c3",
+    "esp_idf_libs_esp32c6",
+    "esp_idf_libs_esp32h2",
     "esp_idf_src",
     "qemu_dtc_src",
     "qemu_glib_src",

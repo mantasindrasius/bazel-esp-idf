@@ -71,12 +71,22 @@ esp_idf_src = repository_rule(
     doc = "The ESP-IDF v6.1.1 source tree (@esp_idf_src//:all).",
 )
 
+def _placeholder_repo_impl(rctx):
+    rctx.file("BUILD.bazel", 'filegroup(name = "all", srcs = [], visibility = ["//visibility:public"])\n')
+
+_placeholder_repo = repository_rule(implementation = _placeholder_repo_impl)
+
 def _esp_idf_impl(module_ctx):
     esp_idf_src(name = "esp_idf_src")
     qemu_sources(module_ctx)
+
+    # TODO(pr-6): implement — esp_idf_libs_repo for each chip from arduino-esp32 4.0.0
+    # <chip>-libs-4.0.0.zip, each pinned with sha256 (esp32c6: de6dea2c783ef4518f7592a5e171ab09195642f1e21782ba71544baf8fb6a37a).
+    for chip in ["esp32", "esp32c3", "esp32c6", "esp32h2"]:
+        _placeholder_repo(name = "esp_idf_libs_" + chip)
     return module_ctx.extension_metadata(reproducible = True)
 
 esp_idf = module_extension(
     implementation = _esp_idf_impl,
-    doc = "Creates esp_idf_src, the ESP-IDF v6.1.1 source tree (@esp_idf_src//:all), and the QEMU build's pinned sources.",
+    doc = "Creates esp_idf_src, the ESP-IDF v6.1.1 source tree (@esp_idf_src//:all), the QEMU build's pinned sources, and esp_idf_libs_<chip>, the arduino-esp32 4.0.0 libs packages.",
 )
