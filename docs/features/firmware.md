@@ -43,7 +43,9 @@ platforms, but not run ESP-IDF's own build system or get flashable images.
 
 - Clear attribute names: `name`, `chip`, `srcs`, `sdkconfig`; every error names the offending
   values (unknown chip, sdkconfig/chip mismatch, missing build outputs).
-- A minimal working example: [`examples/hello_esp32`](../../examples/hello_esp32/).
+- Minimal working examples: [`examples/hello_esp32`](../../examples/hello_esp32/) (esp32) and
+  [`examples/hello_esp32c3`](../../examples/hello_esp32c3/) (esp32c3, plus an esp32 twin in the
+  same workspace).
 
 ### Hermeticity
 
@@ -95,6 +97,37 @@ esp_idf_firmware(
     name = "hello_esp32_pre",
     srcs = ["main/hello.c"],
     chip = "esp32",                   # no sdkconfig — the prebuilt path
+)
+```
+
+## Chips
+
+The chip table (`esp_idf/chips.bzl`) carries one entry per supported chip: the architecture, the
+gcc toolchain and tool prefix, the platform constraint, the QEMU machine, the prebuilt libs
+package and the bootloader flash offset. The rules read the chip from the `chip` attribute and
+drive everything else from the table — the bootloader offset (`0x1000` for esp32, `0x0` for
+esp32c3), the QEMU binary and machine (`qemu-system-xtensa -machine esp32` /
+`qemu-system-riscv32 -machine esp32c3`), and the image's chip id.
+
+| Chip | Arch | Build | QEMU boot |
+|------|------|-------|-----------|
+| esp32 | xtensa | ✅ both paths | ✅ both paths |
+| esp32c3 | riscv32 | ✅ both paths | ✅ both paths |
+| esp32c6 | riscv32 | toolchains declared | not yet proven |
+| esp32h2 | riscv32 | toolchains declared | not yet proven |
+
+One Bazel invocation may build firmwares for several chips: the source-path action puts only its
+chip's compiler `bin/` on `PATH`, and IDF selects the compiler by name — `examples/hello_esp32c3`
+builds esp32 and esp32c3 source-path firmwares in one `bazel test //...`, each checked to be the
+right architecture (e_machine 94 vs 243).
+
+```python
+# BUILD.bazel
+esp_idf_firmware(
+    name = "hello_esp32c3_src",
+    srcs = ["main/hello.c"],
+    chip = "esp32c3",                 # the only difference from an esp32 firmware
+    sdkconfig = "sdkconfig.defaults",
 )
 ```
 
@@ -150,6 +183,11 @@ The consumer `MODULE.bazel` setup is the one in [`README.md`](../../README.md#co
   `app_main`, `call_start_cpu0` and `esp_log` (the IDF 6 API).
 - ✅ `hello_esp32_pre` boots in QEMU; the libs BUILD files are generated from the packages'
   `flags/*` (unit-tested by `//esp_idf/tests:libs_build_test`).
+- ✅ `examples/hello_esp32c3:hello_esp32c3_src` and `:hello_esp32c3_pre` (esp32c3, riscv32) build
+  on both paths — e_machine 243 ELFs, valid esp32c3 app images — and both boot in QEMU
+  (`qemu-system-riscv32 -machine esp32c3`).
+- ✅ The same workspace builds an esp32 firmware in the same `bazel test //...`; each chip's ELF
+  has its own architecture (esp32 e_machine 94, esp32c3 e_machine 243).
 
 ### Hermeticity
 

@@ -45,7 +45,7 @@ def _qemu_source_impl(rctx):
         sha256 = rctx.attr.sha256,
         strip_prefix = rctx.attr.strip_prefix,
         type = rctx.attr.type,
-        url = rctx.attr.url,
+        url = [rctx.attr.url] + rctx.attr.mirror_urls,
     )
     if rctx.attr.patch_url != "":
         # A patch archive extracted over the source (the meson build of the
@@ -62,6 +62,10 @@ def _qemu_source_impl(rctx):
 _qemu_source = repository_rule(
     implementation = _qemu_source_impl,
     attrs = {
+        "mirror_urls": attr.string_list(
+            default = [],
+            doc = "More URLs of the same archive, tried in order after `url`; the same sha256 pins them all.",
+        ),
         "patch_sha256": attr.string(default = ""),
         "patch_strip_prefix": attr.string(default = ""),
         "patch_url": attr.string(default = ""),
@@ -116,6 +120,11 @@ _PCRE2_PATCH_STRIP_PREFIX = "pcre2-10.44"
 
 # pixman 0.44.2 (meson build of its own).
 _PIXMAN_URL = "https://www.cairographics.org/releases/pixman-0.44.2.tar.gz"
+
+# The same tarball (same sha256) on freedesktop.org: www.cairographics.org timed
+# out on GitHub's runners three times on 2026-12-19. The developer consented to
+# this mirror on that date.
+_PIXMAN_MIRROR_URLS = ["https://xorg.freedesktop.org/archive/individual/lib/pixman-0.44.2.tar.gz"]
 _PIXMAN_SHA256 = "6349061ce1a338ab6952b92194d1b0377472244208d47ff25bef86fc71973466"
 _PIXMAN_STRIP_PREFIX = "pixman-0.44.2"
 
@@ -181,6 +190,9 @@ _LIBGPGERROR_TYPE = "tar.bz2"
 def qemu_sources(module_ctx):
     """Creates the pinned source repositories of the QEMU build."""
     _ignore = module_ctx
+    mirror_urls = {
+        "qemu_pixman_src": _PIXMAN_MIRROR_URLS,
+    }
     for name, url, sha256, strip_prefix, type, patch_url, patch_sha256, patch_strip_prefix in [
         ("qemu_src", _QEMU_URL, _QEMU_SHA256, _QEMU_STRIP_PREFIX, "", "", "", ""),
         ("qemu_glib_src", _GLIB_URL, _GLIB_SHA256, _GLIB_STRIP_PREFIX, "", "", "", ""),
@@ -200,6 +212,7 @@ def qemu_sources(module_ctx):
     ]:
         _qemu_source(
             name = name,
+            mirror_urls = mirror_urls.get(name, []),
             patch_sha256 = patch_sha256,
             patch_strip_prefix = patch_strip_prefix,
             patch_url = patch_url,

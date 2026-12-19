@@ -145,9 +145,20 @@ esp_idf_qemu_test(
 
 The working consumer is [`examples/toolchains`](examples/toolchains/): a plain-C `cc_binary` (no
 IDF) linked for each of the four chip platforms, checked through ELF-machine tests. The working
-firmware example is [`examples/hello_esp32`](examples/hello_esp32/): one `main/hello.c` built two
-ways — the source path (`:hello_esp32_src`) and the prebuilt path (`:hello_esp32_pre`) — with
-byte-level checks and a QEMU boot test for each.
+firmware examples are [`examples/hello_esp32`](examples/hello_esp32/) and
+[`examples/hello_esp32c3`](examples/hello_esp32c3/): one `main/hello.c` built two ways — the
+source path (`:<name>_src`) and the prebuilt path (`:<name>_pre`) — with byte-level checks and a
+QEMU boot test for each. The chips that build and boot in QEMU on both paths today:
+
+| Chip | Arch | Build | QEMU boot |
+|------|------|-------|-----------|
+| esp32 | xtensa | ✅ both paths | ✅ both paths |
+| esp32c3 | riscv32 | ✅ both paths | ✅ both paths |
+| esp32c6 | riscv32 | toolchains declared | not yet proven |
+| esp32h2 | riscv32 | toolchains declared | not yet proven |
+
+One Bazel invocation may build firmwares for several chips; each build uses only its own chip's
+compiler (`examples/hello_esp32c3` builds esp32 and esp32c3 in one `bazel test //...`).
 
 ## Examples
 

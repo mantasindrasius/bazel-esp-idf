@@ -1,0 +1,110 @@
+load("@bazel_esp_idf//esp_idf:defs.bzl", "esp_idf_firmware", "esp_idf_qemu_test")
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
+
+CC_CHECKS = "@bazel_cc_hermetic//tests/checks"
+
+CHECKS = "@bazel_esp_idf//tests/checks"
+
+BOOT_LINES = [
+    "ESP-IDF v6.1.1 2nd stage bootloader",
+    "Calling app_main()",
+    "Hello from bazel_esp_idf",
+]
+
+# The prebuilt path's shipped packages compile the bootloader banner and the startup log out
+# (CONFIG_LOG_DEFAULT_LEVEL=1 — docs/deferred-answers/2026-12-19-esp-idf-prebuilt-uart-log-level.md),
+# so boot_test_pre can only expect the app's own ERROR line, as in examples/hello_esp32.
+PRE_BOOT_LINES = [
+    "Hello from bazel_esp_idf",
+]
+
+# esp32c3 (riscv32) on the source path and on the prebuilt path, from one main/hello.c.
+esp_idf_firmware(
+    name = "hello_esp32c3_src",
+    srcs = ["main/hello.c"],
+    chip = "esp32c3",
+    sdkconfig = "sdkconfig.defaults",
+)
+
+esp_idf_firmware(
+    name = "hello_esp32c3_pre",
+    srcs = ["main/hello.c"],
+    chip = "esp32c3",
+)
+
+filegroup(
+    name = "hello_esp32c3_src_app_bin",
+    srcs = [":hello_esp32c3_src"],
+    output_group = "app_bin",
+)
+
+sh_test(
+    name = "hello_esp32c3_src_elf_machine_test",
+    srcs = [CC_CHECKS + ":elf_machine.sh"],
+    args = [
+        "$(rootpath :hello_esp32c3_src.elf)",
+        "243",
+    ],
+    data = [":hello_esp32c3_src.elf"],
+)
+
+sh_test(
+    name = "hello_esp32c3_src_image_test",
+    srcs = [CHECKS + ":esp_image.sh"],
+    args = [
+        "$(rootpath :hello_esp32c3_src_app_bin)",
+        "esp32c3",
+    ],
+    data = [":hello_esp32c3_src_app_bin"],
+)
+
+esp_idf_qemu_test(
+    name = "boot_test",
+    expect = BOOT_LINES,
+    firmware = ":hello_esp32c3_src",
+)
+
+sh_test(
+    name = "hello_esp32c3_pre_elf_machine_test",
+    srcs = [CC_CHECKS + ":elf_machine.sh"],
+    args = [
+        "$(rootpath :hello_esp32c3_pre.elf)",
+        "243",
+    ],
+    data = [":hello_esp32c3_pre.elf"],
+)
+
+esp_idf_qemu_test(
+    name = "boot_test_pre",
+    expect = PRE_BOOT_LINES,
+    firmware = ":hello_esp32c3_pre",
+)
+
+# Review Focus 2: an esp32 (xtensa) and an esp32c3 (riscv32) source-path firmware in one
+# `bazel test //...` — each CMake action must see only its own chip's compiler on PATH.
+esp_idf_firmware(
+    name = "hello_esp32_src",
+    srcs = ["main/hello.c"],
+    chip = "esp32",
+    sdkconfig = "sdkconfig.esp32.defaults",
+)
+
+sh_test(
+    name = "two_chips_esp32_elf_machine_test",
+    srcs = [CC_CHECKS + ":elf_machine.sh"],
+    args = [
+        "$(rootpath :hello_esp32_src.elf)",
+        "94",
+    ],
+    data = [":hello_esp32_src.elf"],
+)
+
+sh_test(
+    name = "two_chips_esp32c3_elf_machine_test",
+    srcs = [CC_CHECKS + ":elf_machine.sh"],
+    args = [
+        "$(rootpath :hello_esp32c3_src.elf)",
+        "243",
+    ],
+    data = [":hello_esp32c3_src.elf"],
+)
