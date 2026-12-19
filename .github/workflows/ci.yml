@@ -1,6 +1,6 @@
-# Linux CI: the root module's build and tests, and every example workspace as
-# its own check in all of its modes — the `discover examples` job lists the
-# examples, so a new example becomes a check with no workflow edit.
+# CI on all three supported hosts: the root module's build and tests, and every
+# example workspace as its own check in all of its modes — the `discover examples`
+# job lists the examples, so a new example becomes a check with no workflow edit.
 name: CI
 
 on:
@@ -13,45 +13,99 @@ on:
 
 permissions:
   contents: read
+  pull-requests: read
 
-# The draft state is part of the group: a push and `gh pr ready` arrive together, and the run of the
-# draft event (every job skipped) must not cancel the run of the ready event.
+# One group per PR: whichever run of a head survives concurrency, the `gate` job
+# decides from the PR's CURRENT state (see below), so every surviving run does the
+# right thing — full checks on a ready PR, none on a draft. The draft state is no
+# longer part of the group (b99d1ee needed it only because the runs decided from the
+# payload's snapshot; two runs of the same head would now both be correct and would
+# both run in parallel).
 concurrency:
-  group: ci-${{ github.event.pull_request.number || github.ref }}-${{ github.event.pull_request.draft == true }}
+  group: ci-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
-  root:
-    name: root (build + test)
-    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
+  # Decides whether this event runs the build checks. A `pull_request` payload's
+  # `draft` field is a snapshot: when a push and `gh pr ready` arrive together, the
+  # run created at the ready transition can still carry `draft: true` — the job-level
+  # `if` then skipped every job and no other event ever delivered a full run (PR #9,
+  # 2026-12-19: the ready_for_review run 6 s after the transition ran with every job
+  # skipped as for a draft). The gate reads the PR's current state from the API
+  # instead, so every run decides correctly no matter which event carried it.
+  gate:
+    name: gate (build checks run?)
     runs-on: ubuntu-latest
+    outputs:
+      build: ${{ steps.decide.outputs.build }}
+    steps:
+      - id: decide
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          set -eu
+          if [ "${{ github.event_name }}" != "pull_request" ]; then
+            build=true
+          elif [ "${{ github.event.action }}" = "ready_for_review" ]; then
+            # The transition itself: run the checks even if the payload's snapshot
+            # still says draft.
+            build=true
+          else
+            build=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" \
+              --jq 'if .draft then "false" else "true" end')
+          fi
+          echo "build=$build" >> "$GITHUB_OUTPUT"
+
+  root:
+    name: root (${{ matrix.os }})
+    needs: gate
+    if: needs.gate.outputs.build == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest]
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
 
       - name: Install Bazelisk
         run: |
-          if ! command -v bazel >/dev/null 2>&1; then
-            curl -fsSL -o /tmp/bazelisk \
-              https://github.com/bazelbuild/bazelisk/releases/download/v1.31.0/bazelisk-linux-amd64
-            echo "37c6c243a5a0d2cb6a16a74012c108c47ae9eb5c0455251881e66e7f393a4ce1  /tmp/bazelisk" | sha256sum -c -
-            install -m 0755 /tmp/bazelisk /usr/local/bin/bazel
+          set -eu
+          # Always install — never `if ! command -v bazel`: the runners preinstall a
+          # Node-based Bazelisk, which the stripped-PATH build cannot exec; the pinned
+          # Go binary runs everywhere.
+          case "${RUNNER_OS}/${RUNNER_ARCH}" in
+            Linux/X64)   asset=bazelisk-linux-amd64;  sum=37c6c243a5a0d2cb6a16a74012c108c47ae9eb5c0455251881e66e7f393a4ce1; check=sha256sum ;;
+            Linux/ARM64) asset=bazelisk-linux-arm64;  sum=202bd85dfd6b427187ffa0cf4892dbae7796ddd37a66f69c75519260492c4aaf; check=sha256sum ;;
+            macOS/ARM64) asset=bazelisk-darwin-arm64; sum=c3e737c6728970d967a9b0a06d1314fe1b829224f13ffc2360b9b97dae8db0d8; check=shasum ;;
+            *) echo "unsupported runner: ${RUNNER_OS}/${RUNNER_ARCH}" >&2; exit 1 ;;
+          esac
+          curl -fsSL -o /tmp/bazelisk \
+            "https://github.com/bazelbuild/bazelisk/releases/download/v1.31.0/$asset"
+          if [ "$check" = shasum ]; then
+            echo "$sum  /tmp/bazelisk" | shasum -a 256 -c -
+          else
+            echo "$sum  /tmp/bazelisk" | sha256sum -c -
           fi
+          install -m 0755 /tmp/bazelisk /usr/local/bin/bazel
           bazel --version
 
       - name: Cache the Bazel repository cache
         uses: actions/cache@v4
         with:
-          path: ~/.cache/bazel/_bazel_runner/cache/repos
-          key: bazel-repos-${{ runner.os }}-root-${{ hashFiles('MODULE.bazel.lock') }}
+          # macOS keeps Bazel's output user root in /private/var/tmp, not ~/.cache.
+          path: ${{ runner.os == 'macOS' && '/private/var/tmp/_bazel_runner/cache/repos' || '~/.cache/bazel/_bazel_runner/cache/repos' }}
+          key: bazel-repos-${{ runner.os }}-${{ runner.arch }}-root-${{ hashFiles('MODULE.bazel.lock') }}
           restore-keys: |
-            bazel-repos-${{ runner.os }}-root-
+            bazel-repos-${{ runner.os }}-${{ runner.arch }}-root-
 
       # The root module's own tests. Every example runs in its own job below.
       - name: Build
-        run: bazel build //...
+        run: bazel --nohome_rc build //...
 
       - name: Test
-        run: bazel test //... --test_output=errors
+        run: bazel --nohome_rc test //... --test_output=errors
 
       # The hashed Python locks must match the requirements: needs uv and network, so it runs
       # as a CI step, not a Bazel test (the offline locks_test checks their integrity only).
@@ -61,23 +115,34 @@ jobs:
           uv --version
           esp_idf/python/update_locks.sh --check
 
-  # Review Focus 3 and 4 of the source path: a Bazel test cannot strip its own host PATH or
-  # observe its own action cache, so these run as CI scripts on the source-path example.
-  source-build:
-    name: source build (stripped path + rebuild scope)
-    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
+  # Hermeticity: every example builds with no toolchain detection, no produced
+  # .elf/.bin embeds a path of the host, and the source path needs no host tools
+  # (Review Focus 3 and 4 of the source path — a Bazel test cannot strip its own
+  # host PATH or observe its own action cache, so these run as CI scripts).
+  hermeticity:
+    name: hermeticity (no host paths, no host tools)
+    needs: gate
+    if: needs.gate.outputs.build == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
 
       - name: Install Bazelisk
-        # Always, never `if ! command -v bazel`: the runner preinstalls a Node-based Bazelisk
-        # (#!/usr/bin/env node), which the stripped-PATH build cannot exec — the pinned Go binary
-        # runs with PATH=/usr/bin:/bin and nothing else.
         run: |
+          set -eu
+          case "${RUNNER_OS}/${RUNNER_ARCH}" in
+            Linux/X64)   asset=bazelisk-linux-amd64;  sum=37c6c243a5a0d2cb6a16a74012c108c47ae9eb5c0455251881e66e7f393a4ce1; check=sha256sum ;;
+            Linux/ARM64) asset=bazelisk-linux-arm64;  sum=202bd85dfd6b427187ffa0cf4892dbae7796ddd37a66f69c75519260492c4aaf; check=sha256sum ;;
+            macOS/ARM64) asset=bazelisk-darwin-arm64; sum=c3e737c6728970d967a9b0a06d1314fe1b829224f13ffc2360b9b97dae8db0d8; check=shasum ;;
+            *) echo "unsupported runner: ${RUNNER_OS}/${RUNNER_ARCH}" >&2; exit 1 ;;
+          esac
           curl -fsSL -o /tmp/bazelisk \
-            https://github.com/bazelbuild/bazelisk/releases/download/v1.31.0/bazelisk-linux-amd64
-          echo "37c6c243a5a0d2cb6a16a74012c108c47ae9eb5c0455251881e66e7f393a4ce1  /tmp/bazelisk" | sha256sum -c -
+            "https://github.com/bazelbuild/bazelisk/releases/download/v1.31.0/$asset"
+          if [ "$check" = shasum ]; then
+            echo "$sum  /tmp/bazelisk" | shasum -a 256 -c -
+          else
+            echo "$sum  /tmp/bazelisk" | sha256sum -c -
+          fi
           install -m 0755 /tmp/bazelisk /usr/local/bin/bazel
           bazel --version
 
@@ -85,9 +150,44 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.cache/bazel/_bazel_runner/cache/repos
-          key: bazel-repos-${{ runner.os }}-source-build-${{ hashFiles('MODULE.bazel.lock', 'examples/hello_esp32/MODULE.bazel.lock') }}
+          key: bazel-repos-${{ runner.os }}-${{ runner.arch }}-hermeticity-${{ hashFiles('MODULE.bazel.lock', 'examples/*/MODULE.bazel.lock') }}
           restore-keys: |
-            bazel-repos-${{ runner.os }}-source-build-
+            bazel-repos-${{ runner.os }}-${{ runner.arch }}-hermeticity-
+
+      - name: Every example builds with no toolchain detection
+        run: |
+          set -eu
+          for d in examples/*/; do
+            [ -f "$d/MODULE.bazel" ] || continue
+            echo "=== building $d"
+            (cd "$d" && bazel --nohome_rc --repo_env=BAZEL_DO_NOT_DETECT_CPP_TOOLCHAIN=1 build //...)
+          done
+
+      - name: No host path in any produced .elf or .bin
+        run: |
+          set -eu
+          ws=$GITHUB_WORKSPACE
+          # The build-path markers of n3 (tests/checks/no_build_paths.sh) plus
+          # /usr/include and the checked-out tree itself. Bare /home/ and /Users/ are
+          # deliberately not checked: ESP-IDF v6.1.1's prebuilt archives embed the home
+          # paths of the machines Espressif built them on (see no_build_paths.sh) and
+          # are linked into every prebuilt-path firmware. A path of the build machine
+          # itself always carries one of the markers above.
+          markers='/execroot/|/sandbox/|linux-sandbox|bazel-out|/tmp/bazel|_bazel_|/usr/include'
+          files=$(find -L examples -path '*/bazel-bin/*' -type f \( -name '*.elf' -o -name '*.bin' \))
+          [ -n "$files" ] || { echo "FAIL: the build produced no .elf or .bin"; exit 1; }
+          bad=0
+          for f in $files; do
+            hits=$(strings "$f" | { grep -E "$markers" || true; } | head -3)
+            wshits=$(strings "$f" | { grep -F "$ws" || true; } | head -3)
+            if [ -n "$hits" ] || [ -n "$wshits" ]; then
+              echo "FAIL: host path embedded in $f:" >&2
+              printf '%s\n%s\n' "$hits" "$wshits" >&2
+              bad=1
+            fi
+          done
+          [ "$bad" -eq 0 ] || exit 1
+          echo "ok: no host path in $(printf '%s\n' "$files" | wc -l) outputs"
 
       - name: The build needs no host tools (stripped PATH)
         run: tests/source_build_stripped_path.sh
@@ -97,7 +197,8 @@ jobs:
 
   discover:
     name: discover examples
-    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
+    needs: gate
+    if: needs.gate.outputs.build == 'true'
     runs-on: ubuntu-latest
     outputs:
       examples: ${{ steps.discover.outputs.examples }}
@@ -114,33 +215,68 @@ jobs:
             | jq -R -s -c 'split("\n")[:-1]')" >> "$GITHUB_OUTPUT"
 
   example:
-    name: example (${{ matrix.example }})
-    needs: discover
-    runs-on: ubuntu-latest
+    name: example (${{ matrix.example }}, ${{ matrix.os }})
+    needs: [gate, discover]
+    if: needs.gate.outputs.build == 'true'
     strategy:
       fail-fast: false
       matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest]
         example: ${{ fromJson(needs.discover.outputs.examples) }}
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
 
       - name: Install Bazelisk
         run: |
-          if ! command -v bazel >/dev/null 2>&1; then
-            curl -fsSL -o /tmp/bazelisk \
-              https://github.com/bazelbuild/bazelisk/releases/download/v1.31.0/bazelisk-linux-amd64
-            echo "37c6c243a5a0d2cb6a16a74012c108c47ae9eb5c0455251881e66e7f393a4ce1  /tmp/bazelisk" | sha256sum -c -
-            install -m 0755 /tmp/bazelisk /usr/local/bin/bazel
+          set -eu
+          case "${RUNNER_OS}/${RUNNER_ARCH}" in
+            Linux/X64)   asset=bazelisk-linux-amd64;  sum=37c6c243a5a0d2cb6a16a74012c108c47ae9eb5c0455251881e66e7f393a4ce1; check=sha256sum ;;
+            Linux/ARM64) asset=bazelisk-linux-arm64;  sum=202bd85dfd6b427187ffa0cf4892dbae7796ddd37a66f69c75519260492c4aaf; check=sha256sum ;;
+            macOS/ARM64) asset=bazelisk-darwin-arm64; sum=c3e737c6728970d967a9b0a06d1314fe1b829224f13ffc2360b9b97dae8db0d8; check=shasum ;;
+            *) echo "unsupported runner: ${RUNNER_OS}/${RUNNER_ARCH}" >&2; exit 1 ;;
+          esac
+          curl -fsSL -o /tmp/bazelisk \
+            "https://github.com/bazelbuild/bazelisk/releases/download/v1.31.0/$asset"
+          if [ "$check" = shasum ]; then
+            echo "$sum  /tmp/bazelisk" | shasum -a 256 -c -
+          else
+            echo "$sum  /tmp/bazelisk" | sha256sum -c -
           fi
+          install -m 0755 /tmp/bazelisk /usr/local/bin/bazel
           bazel --version
 
       - name: Cache the Bazel repository cache
         uses: actions/cache@v4
         with:
-          path: ~/.cache/bazel/_bazel_runner/cache/repos
-          key: bazel-repos-${{ runner.os }}-${{ matrix.example }}-${{ hashFiles('MODULE.bazel.lock', format('examples/{0}/MODULE.bazel', matrix.example), format('examples/{0}/MODULE.bazel.lock', matrix.example)) }}
+          # macOS keeps Bazel's output user root in /private/var/tmp, not ~/.cache.
+          path: ${{ runner.os == 'macOS' && '/private/var/tmp/_bazel_runner/cache/repos' || '~/.cache/bazel/_bazel_runner/cache/repos' }}
+          key: bazel-repos-${{ runner.os }}-${{ runner.arch }}-${{ matrix.example }}-${{ hashFiles('MODULE.bazel.lock', format('examples/{0}/MODULE.bazel', matrix.example), format('examples/{0}/MODULE.bazel.lock', matrix.example)) }}
           restore-keys: |
-            bazel-repos-${{ runner.os }}-${{ matrix.example }}-
+            bazel-repos-${{ runner.os }}-${{ runner.arch }}-${{ matrix.example }}-
 
       - name: Example tests
+        env:
+          BAZEL_STARTUP_OPTS: --nohome_rc
         run: tests/run_examples.sh ${{ matrix.example }}
+
+      # The source-path images of hello_esp32, uploaded for the parity record and for
+      # inspecting a failing check. parity.yml builds its own Bazel side (the simpler
+      # choice the changeset leaves to Implement), so nothing consumes this artifact.
+      - name: Stage the source-path images (parity evidence)
+        if: matrix.example == 'hello_esp32' && runner.os == 'Linux' && runner.arch == 'X64'
+        run: |
+          set -eu
+          out=examples/hello_esp32/bazel-bin
+          mkdir -p "$RUNNER_TEMP/parity/bazel"
+          cp "$out/hello_esp32_src.elf"                 "$RUNNER_TEMP/parity/bazel/app.elf"
+          cp "$out/hello_esp32_src.bin"                 "$RUNNER_TEMP/parity/bazel/app.bin"
+          cp "$out/hello_esp32_src.bootloader.bin"      "$RUNNER_TEMP/parity/bazel/bootloader.bin"
+          cp "$out/hello_esp32_src.partition-table.bin" "$RUNNER_TEMP/parity/bazel/partition-table.bin"
+
+      - uses: actions/upload-artifact@v4
+        if: matrix.example == 'hello_esp32' && runner.os == 'Linux' && runner.arch == 'X64'
+        with:
+          name: hello_esp32_src
+          path: ${{ runner.temp }}/parity/bazel
+          if-no-files-found: error

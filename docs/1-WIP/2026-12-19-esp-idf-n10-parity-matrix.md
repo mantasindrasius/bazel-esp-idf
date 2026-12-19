@@ -17,15 +17,16 @@
   - [x] Milestones and Testing Plan
   - [x] Verification rung chosen — V3, and the before-output recorded
   - [x] Rows and their TODOs written
-- [wf 2] ⬜ `/green #glm` Implement — the recorded command produces the planned after-state ·
-  - [ ] Re-record the before-output on the rebased base (n1–n9 green) before any change — `## Verification` **Before**
-  - [ ] `.github/workflows/ci.yml` — `root` and `example` jobs run on a matrix `ubuntu-latest`, `ubuntu-24.04-arm`, `macos-latest`; Bazelisk pinned by sha256 per runner OS/arch; repo-cache key includes the runner
-  - [ ] `.github/workflows/ci.yml` — the Linux x86_64 `example (hello_esp32)` job uploads the source-path artifacts (`hello_esp32_src` `.elf`, app `.bin`, `bootloader.bin`, `partition-table.bin`) as a workflow artifact for parity
-  - [ ] `.github/workflows/parity.yml` — a job in container `espressif/idf:v6.1.1`: `idf.py -C examples/hello_esp32 build` with the same `sdkconfig.defaults` plus `CONFIG_APP_REPRODUCIBLE_BUILD=y` and `CONFIG_IDF_TARGET="esp32"`, then `scripts/compare_parity.sh` against the Bazel artifacts; ready PRs, `main`, `workflow_dispatch`
-  - [ ] `scripts/compare_parity.sh` — POSIX; per `.bin` prints both sha256 and `identical` / `differs`; when any differs, compares ELF section sizes and the global symbol set and prints the report; exit 0 only when every `.bin` is identical or the fallback shows equal section sizes and symbols
-  - [ ] Hermeticity job (Linux x86_64): builds every example with `--repo_env=BAZEL_DO_NOT_DETECT_CPP_TOOLCHAIN=1`, runs `strings` on every produced `.elf` / `.bin` and fails on a host path (`/home/`, `/Users/`, `/usr/include`, the sandbox root); runs `tests/source_build_stripped_path.sh` (n3, Review Focus 3) and `tests/source_build_rebuild_scope.sh` (n3, Review Focus 4)
-  - [ ] `.github/workflows/forcebuild.yml` — add `parity.yml` to the dispatch list
-  - [ ] Acceptance: `tests/compare_parity_test.sh` passes
+- [wf 2] ⏳ `/green #glm` Implement — the recorded command produces the planned after-state ·
+  - [x] Re-record the before-output on the rebased base (n1–n9 green) before any change — `## Verification` **Before** (re-recorded 2026-12-19 after the rebase, see below)
+  - [x] `.github/workflows/ci.yml` — `root` and `example` jobs run on a matrix `ubuntu-latest`, `ubuntu-24.04-arm`, `macos-latest`; Bazelisk pinned by sha256 per runner OS/arch (v1.31.0: `bazelisk-linux-amd64` `37c6c243…`, `bazelisk-linux-arm64` `202bd85d…`, `bazelisk-darwin-arm64` `c3e737c6…`); repo-cache key includes the runner (`runner.os` **and** `runner.arch` — the two Linux arches need different toolchain archives), and the cache path follows the runner's Bazel output user root (`/private/var/tmp/…` on macOS)
+  - [x] `.github/workflows/ci.yml` — the Linux x86_64 `example (hello_esp32)` job stages and uploads the source-path artifacts (`app.elf`, `app.bin`, `bootloader.bin`, `partition-table.bin`) as the `hello_esp32_src` workflow artifact — kept as parity evidence for a failing check; parity.yml builds its own Bazel side (see the parity.yml row), so nothing consumes it
+  - [x] `.github/workflows/parity.yml` — same-workflow-run pairing (the "simpler one that works on a PR" the Delta leaves to Implement): a `bazel` job builds `:hello_esp32_src` on Linux x86_64 and uploads the images as a same-run artifact; an `idf` job in container `espressif/idf:v6.1.1` builds the same `main/hello.c` with the same `sdkconfig.defaults` plus `CONFIG_APP_REPRODUCIBLE_BUILD=y` (and `CONFIG_IDF_TARGET="esp32"`, already in the defaults) through a minimal CMake project shell (examples/hello_esp32 is a Bazel workspace with no CMakeLists.txt), then runs `scripts/compare_parity.sh`; ready PRs, `main`, `workflow_dispatch`; the container build runs with `IDF_COMPONENT_MANAGER=0` — it fetches nothing
+  - [x] `scripts/compare_parity.sh` — POSIX; per `.bin` prints both sha256 and `identical` / `differs`; when any differs, compares ELF section sizes and the global symbol set (via whichever `readelf` the environment provides, including the ESP-IDF toolchain's) and prints the report; exit 0 only when every `.bin` is identical or the fallback shows equal section sizes and symbols; a missing file exits 2 and names it
+  - [x] Hermeticity job (Linux x86_64) — replaces n1's `source-build` job and extends it: builds every example with `--repo_env=BAZEL_DO_NOT_DETECT_CPP_TOOLCHAIN=1`, runs `strings` on every produced `.elf` / `.bin` and fails on a build-machine path, and runs `tests/source_build_stripped_path.sh` (n3, Review Focus 3) and `tests/source_build_rebuild_scope.sh` (n3, Review Focus 4). Deviation from this TODO as written: the scan does **not** check bare `/home/` and `/Users/` — ESP-IDF v6.1.1's prebuilt archives embed the home paths of the machines Espressif built them on (`tests/checks/no_build_paths.sh`, n3) and are linked into every prebuilt-path firmware; the scan checks the n3 build-path markers (`/execroot/`, the sandbox markers, `bazel-out`, `/tmp/bazel`, `_bazel_`) plus `/usr/include` and the checked-out tree itself
+  - [x] `.github/workflows/forcebuild.yml` — add `parity.yml` to the dispatch list
+  - [x] CI trigger defect (PR #9, extra scope from the stack): cause and fix — see "CI trigger defect" below
+  - [x] Acceptance: `tests/compare_parity_test.sh` passes (run locally, see Result)
   - [ ] Acceptance: `ci.yml` green on all 3 runners for the root and every example (`#forcebuild` while draft)
   - [ ] Acceptance: `parity.yml` green; its log records each `.bin`'s two sha256 (and the fallback report with the reason if any differs)
   - [ ] Acceptance: the hermeticity job green
@@ -42,6 +43,40 @@ Full codebase exploration that grounded this plan:
 [initial-discovery.md](./2026-12-19-esp-idf-n10-parity-matrix-initial-discovery.md).
 
 State A below is distilled from that file. Do not duplicate grep traces or file dumps here.
+
+### Branch state at Implement (green start)
+
+The branch was rebased onto `origin/pr-9-esp-idf` (at `8abf36c`, the 9/10 green tip) before the
+row ran — this restored the real stack order, and `origin/pr-9-esp-idf..HEAD` holds only this
+PR's two `(10/10)` commits. The ancestor-functionality gate (0b) passes: the changeset's
+Inherited Dependencies table names n1–n9 green, and on the rebased tree `ci.yml`,
+`forcebuild.yml`, the 3-host locks, the source-path scripts and every example workspace are
+implemented, not stubs.
+
+### CI trigger defect (PR #9 — extra scope of this node, which owns CI)
+
+**Symptom.** On PR #9 at 2026-12-19T21:18:49Z a `ready_for_review` event produced no working CI
+run: the run created 6 s later (run 50540994445, head `2514624`) completed with **every build job
+skipped** — `root`, `source-build`, `discover`, `example` — exactly as on a draft. The team fell
+back to `workflow_dispatch` runs.
+
+**Cause.** The job-level gate `if: github.event_name != 'pull_request' ||
+github.event.pull_request.draft == false` decided from the event payload's `draft` field, which
+is a **snapshot**: when a push and `gh pr ready` arrive together (as the Wrap steps send them),
+the run created at the ready transition can still carry `draft: true`, so every job's `if`
+evaluated false, and no other event ever delivered a full run. b99d1ee's concurrency fix (the
+draft state in the group) stopped the draft-snapshot run from *cancelling* the ready run, but the
+ready run itself could still *skip* on the same stale snapshot — the race moved from "cancelled"
+to "skipped".
+
+**Fix.** The draft decision moved out of the payload and into a `gate` job that always runs and
+reads the PR's **current** state from the API (`gh api repos/$REPO/pulls/$PR --jq '…draft'`,
+treating the `ready_for_review` action itself as run-always). Every build job (`root`,
+`hermeticity`, `discover`, `example`) now gates on `needs.gate.outputs.build == 'true'`, so a run
+decides correctly no matter which event carried it. The b99d1ee draft-state split of the
+concurrency group is removed: with runtime gating every surviving run of a head is a full run,
+so one group per PR again guarantees exactly one run per head (and never two parallel runs of
+the same commit). `parity.yml` gets the same gate.
 
 ## Prerequisites
 
@@ -143,20 +178,31 @@ for the new comparison script (`tests/compare_parity_test.sh`, fail→pass).
 2. `gh pr checks <this PR>` after a `#forcebuild` comment — every `ci.yml` job on 3 runners, `parity.yml`, the hermeticity job.
 3. The `parity.yml` log: for each of `partition-table.bin`, `bootloader.bin`, the app `.bin`, both sha256 and `identical` / `differs`; when any differs, the section-size and global-symbol report and the recorded reason.
 4. `sh tests/compare_parity_test.sh`.
-**Before:** recorded 2026-12-19, commit 2, on this branch (n1–n9 are still red, so their CI files
-are plans; the Implement row re-records command 1 on its rebased base).
+**Before:** recorded 2026-12-19 at commit 2, then **re-recorded on the rebased base** (n1–n9
+green) at green start, 2026-12-19.
 
-1. `grep -n 'runs-on\|matrix\|container' .github/workflows/*.yml` → one line, one runner, no
-   matrix, no container:
+1. `grep -n 'runs-on\|matrix\|container' .github/workflows/*.yml` — on the rebased base n1's
+   `ci.yml` and n1's `forcebuild.yml` exist, every job on `ubuntu-latest` only, the only matrix
+   is the per-example one, and no job uses a container:
 
    ```
+   .github/workflows/ci.yml:27:    runs-on: ubuntu-latest            # root
+   .github/workflows/ci.yml:69:    runs-on: ubuntu-latest            # source-build
+   .github/workflows/ci.yml:101:    runs-on: ubuntu-latest           # discover
+   .github/workflows/ci.yml:117:    name: example (${{ matrix.example }})
+   .github/workflows/ci.yml:119:    runs-on: ubuntu-latest           # example
+   .github/workflows/ci.yml:122:      matrix:                        # by example, not by OS
    .github/workflows/docs-wip-wrap-check.yml:21:    runs-on: ubuntu-latest
+   .github/workflows/forcebuild.yml:30:    runs-on: ubuntu-latest
    ```
 
-2. No `ci.yml` on this branch yet (n1's Implement row adds it); no `parity.yml`:
-   `ls .github/workflows/` → `docs-wip-wrap-check.yml`. **No parity job.**
+   (OS and container lines absent — one runner, no OS matrix, no container.)
+
+2. `ls .github/workflows/` → `ci.yml docs-wip-wrap-check.yml forcebuild.yml`. **No `parity.yml`,
+   no parity job.**
 3. No parity log (no job).
-4. `sh tests/compare_parity_test.sh` → exit 1: `FAIL: scripts/compare_parity.sh does not exist`.
+4. `sh tests/compare_parity_test.sh` → exit 1: `FAIL: scripts/compare_parity.sh does not exist`
+   (re-run after the rebase — same failure, for the same reason).
    The test fixes the comparator's contract on `tests/testdata/parity/`: identical outputs → exit 0
    and `<file> … identical` per `.bin`; a differing `app.bin` → `app.bin … differs`, the fallback
    runs and names the missing `app.elf`, non-zero exit; a missing file → exit 2.
