@@ -85,6 +85,16 @@ idf_root(
     for chip in CHIPS
 ]
 
+# The QEMU runner as a generated output: $(rootpath) expansions of
+# esp_idf_qemu_test resolve generated files of this module to their runfiles
+# path in every consumer; a source file would stay main-repo-relative.
+genrule(
+    name = "qemu_runner_src",
+    srcs = ["qemu_runner.py"],
+    outs = ["qemu_runner_copy.py"],
+    cmd = "cp $< $@",
+)
+
 exports_files([
     "flash_args.py",
     "qemu_runner.py",

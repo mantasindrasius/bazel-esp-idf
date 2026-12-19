@@ -1,17 +1,38 @@
-load("@rules_shell//shell:sh_binary.bzl", "sh_binary")
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
+load(":build.bzl", "qemu", "qemu_deps")
 
-# Espressif QEMU, built from source with --target-list=xtensa-softmmu,riscv32-softmmu.
-# TODO(pr-4): implement — rules_foreign_cc builds on the zig host toolchain; until then both
-# targets are stubs that exit 1.
-[sh_binary(
-    name = "qemu_system_" + arch,
-    srcs = ["qemu_stub.sh"],
+# Espressif QEMU, built from source with --target-list=xtensa-softmmu,riscv32-softmmu
+# on the zig host toolchain, with its dependencies (zlib, pkgconf, libffi, pixman,
+# dtc, glib) built from pinned sources — see build.bzl and sources.bzl.
+qemu_deps(
+    name = "qemu_deps",
+)
+
+qemu(
+    name = "qemu",
+    deps = ":qemu_deps",
+)
+
+# The chip ROMs of the machines (loaded with -L <dir> at boot).
+filegroup(
+    name = "qemu_roms",
+    srcs = [":qemu"],
+    output_group = "roms",
     visibility = ["//visibility:public"],
-) for arch in [
-    "xtensa",
-    "riscv32",
-]]
+)
+
+[
+    filegroup(
+        name = "qemu_system_" + arch,
+        srcs = [":qemu"],
+        output_group = group,
+        visibility = ["//visibility:public"],
+    )
+    for arch, group in [
+        ("xtensa", "xtensa"),
+        ("riscv32", "riscv32"),
+    ]
+]
 
 sh_test(
     name = "qemu_machines_test",

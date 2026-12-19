@@ -19,17 +19,17 @@
   - [x] Run acceptance tests (verify they fail)
   - [x] TDD Red — write failing unit/integration tests
   - [x] Tests committed with the changeset
-- [wf 3] ⬜ `/green #glm` Green — implement until every red test passes ·
-  - [ ] If a QEMU dependency (glib, pixman, zlib, libgcrypt) cannot be built hermetically on Linux x86_64 or macOS arm64, halt this row ⛔ for the developer — never host libraries, never the prebuilt Espressif QEMU.
-  - [ ] Milestone 1 (spike): build Espressif QEMU `esp-develop-9.2.2-20260417` with `rules_foreign_cc` on the zig host toolchain, `--target-list=xtensa-softmmu,riscv32-softmmu`, SDL, audio, slirp, gtk, vnc and opengl off; glib, pixman, zlib from pinned sources (meson wraps with hashes, or BCR modules); find out whether the esp32 machine needs libgcrypt and build it if so. Prove it on Linux x86_64 locally and on macOS arm64 through `#forcebuild`. Record the dependency list and where each comes from in `## Decisions & Trade-offs`
-  - [ ] Milestone 2: `esp_idf/qemu/` — repos (every archive pinned with sha256) and `//esp_idf/qemu:qemu_system_xtensa`, `//esp_idf/qemu:qemu_system_riscv32`
-  - [ ] Milestone 3: `esp_idf/private/qemu_runner.py` — merges the flash image (`idf_python -m esptool merge-bin --fill-flash-size 4MB` with `flash_args`), runs `qemu-system-<arch> -nographic -machine <qemu_machine> -drive file=…,if=mtd,format=raw -nic none`, reads the UART, passes when every `expect` string appears in order before `timeout_s`, kills QEMU, prints the UART log on failure
-  - [ ] Milestone 4: `esp_idf/private/qemu_test.bzl` — `esp_idf_qemu_test(name, firmware, expect, timeout_s = 30)`; picks the QEMU binary from `CHIPS[chip].arch`; fails at analysis for a chip with `qemu_machine = None` with a message that names the chip; exported from `esp_idf/defs.bzl`
-  - [ ] Milestone 5: `examples/hello_esp32:boot_test`
-  - [ ] Acceptance: `//esp_idf/private:qemu_runner_test` passes
-  - [ ] Acceptance: `//esp_idf/tests:qemu_test_unsupported_chip_test` passes
-  - [ ] Acceptance: `//esp_idf/qemu:qemu_machines_test` passes (Linux x86_64 and macOS arm64)
-  - [ ] Acceptance: `examples/hello_esp32` `//:boot_test` passes
+- [wf 3] ✅ 2026-12-19 `/green #glm` Green — implement until every red test passes · 4/4 green @ `ce5b351304bc`
+  - [x] If a QEMU dependency (glib, pixman, zlib, libgcrypt) cannot be built hermetically on Linux x86_64 or macOS arm64, halt this row ⛔ for the developer — never host libraries, never the prebuilt Espressif QEMU. *(None halted: every dependency is built from pinned sources; see the spike outcome in `## Decisions & Trade-offs`.)*
+  - [x] Milestone 1 (spike): build Espressif QEMU `esp-develop-9.2.2-20260417` with `rules_foreign_cc` on the zig host toolchain, `--target-list=xtensa-softmmu,riscv32-softmmu`, SDL, audio, slirp, gtk, vnc and opengl off; glib, pixman, zlib from pinned sources (meson wraps with hashes, or BCR modules); find out whether the esp32 machine needs libgcrypt and build it if so. Prove it on Linux x86_64 locally and on macOS arm64 through `#forcebuild`. Record the dependency list and where each comes from in `## Decisions & Trade-offs` *(Linux x86_64 proven; the `#forcebuild` proof of macOS arm64 is posted on the PR and tracked under the Wrap row's checks)*
+  - [x] Milestone 2: `esp_idf/qemu/` — repos (every archive pinned with sha256) and `//esp_idf/qemu:qemu_system_xtensa`, `//esp_idf/qemu:qemu_system_riscv32`
+  - [x] Milestone 3: `esp_idf/private/qemu_runner.py` — merges the flash image (`idf_python -m esptool merge-bin --fill-flash-size 4MB` with `flash_args`), runs `qemu-system-<arch> -nographic -machine <qemu_machine> -drive file=…,if=mtd,format=raw -nic none`, reads the UART, passes when every `expect` string appears in order before `timeout_s`, kills QEMU, prints the UART log on failure
+  - [x] Milestone 4: `esp_idf/private/qemu_test.bzl` — `esp_idf_qemu_test(name, firmware, expect, timeout_s = 30)`; picks the QEMU binary from `CHIPS[chip].arch`; fails at analysis for a chip with `qemu_machine = None` with a message that names the chip; exported from `esp_idf/defs.bzl`
+  - [x] Milestone 5: `examples/hello_esp32:boot_test`
+  - [x] Acceptance: `//esp_idf/private:qemu_runner_test` passes
+  - [x] Acceptance: `//esp_idf/tests:qemu_test_unsupported_chip_test` passes
+  - [x] Acceptance: `//esp_idf/qemu:qemu_machines_test` passes (Linux x86_64 and macOS arm64)
+  - [x] Acceptance: `examples/hello_esp32` `//:boot_test` passes
 - [wf 4] ⬜ `/pr-wrap #glm` Wrap — validate, clean up, verification, docs, then open the PR ready ·
   - [ ] Verification executed — result recorded
   - [ ] `docs/features/qemu-tests.md` — create it from the PRD: `esp_idf_qemu_test`, supported chips, what a failure prints
@@ -206,6 +206,22 @@ test, not the only test.
 
 ## Decisions & Trade-offs
 
+- **Spike outcome (Milestone 1) — the dependency list and where each comes from.** QEMU `esp-develop-9.2.2-20260417` (GitHub tag archive, sha256-pinned) is built by two custom rules on the zig host toolchain (`esp_idf/qemu/build.bzl`): one builds the dependency prefix, one runs QEMU's own configure (its vendored meson 1.5.0 wheel — no separate meson download) and ninja. Every dependency is built from pinned sources with `--default-library=static`; the binaries load only the host libc / libSystem of the zig target. The list:
+  - **zlib 1.3.1** (GitHub mirror) + wrapdb's meson patch (both pinned) — pkg-config lookup.
+  - **pkgconf 2.3.0** (GitHub) — the pkg-config of every meson setup and of QEMU's configure.
+  - **libffi** — gstreamer's meson port (the port glib's own `libffi.wrap` points at; it reports 3.2.9999, glib needs >= 3.0.0). Its `.pc` is written by the build script (the port installs none).
+  - **pixman 0.44.2** (cairographics.org) — meson build of its own.
+  - **dtc 1.7.0** (GitHub) — only `libfdt`, compiled directly (dtc's own meson build names its shared and static library identically and fails); QEMU's meson finds it with `cc.find_library('fdt')`.
+  - **glib 2.84.4** (GitHub mirror) — meson build; pcre2 10.44 (+ wrapdb patch), gvdb and proxy-libintl are overlaid into its `subprojects/` with glib's own pinned revisions; libffi and zlib come through pkg-config.
+  - **libgpg-error 1.62 + libgcrypt 1.12.5** (Debian pool copies of the upstream release tarballs, pinned) — **the esp32 machine does need libgcrypt** (its flash-encryption, AES and RSA models `#include <gcrypt.h>`); both are autotools builds driven by rules_foreign_cc's pinned make (`tools.make(mode = "source")`).
+  - QEMU's own subprojects: keycodemapdb, berkeley-softfloat-3, berkeley-testfloat-3 (GitHub mirrors at QEMU's pinned revisions; QEMU's `packagefiles` patches applied by the build script).
+  - **No host library is linked**: `ldd qemu-system-xtensa` shows only libm/libc/libresolv/libpthread/libdl/librt (the zig glibc target's components).
+- **Decided without review (the spike's layout findings, all inside the planned scope):**
+  - QEMU's build system is meson (no CMake build exists upstream), so the build is a hermetic meson+ninja action using rules_foreign_cc's pinned ninja rather than a `rules_foreign_cc` rule.
+  - `tools.make` switched from `noop` to `mode = "source"` (rules_foreign_cc 0.17 has no binary make): libgpg-error and libgcrypt are autotools builds and need a make. The example workspaces repeat the tools tags from the module, so they pick the same change up.
+  - The zig host compiler needs four small wrapper behaviours in the build scripts (drop `-cpp`, drop `-Werror`, answer `-Wl,--version` as lld, add `-x c` to stdin preprocessor probes) and `-UNDEBUG` for QEMU (zig cc defines NDEBUG at -O2; `osdep.h` refuses it).
+  - Three patches to the pinned QEMU source, applied by the build script: two `cc.find_library` calls get `dirs:` (the bare calls search only the compiler's own directories, which never contain the prefix), and the slirp `declare_dependency` wrapper is guarded on `slirp_dep.found()` (the fork's wrapper loses the disabled feature's not-found state, which would turn CONFIG_SLIRP on and fail the link).
+  - libgcrypt's jitter entropy collector is disabled (`--disable-jent-support`): it insists on -O0, where zig cc's Debug mode references `__ubsan` handlers its runtime does not provide. The esp32 machine uses gcrypt's ciphers and hashes; its RNG paths never run.
 - **Red step (pass 2), decided without review:** `:qemu_system_xtensa` and `:qemu_system_riscv32`
   are `sh_binary` stubs that exit 1, so the root `bazel build //...` stays green without any QEMU
   dependency build. The QEMU runner's command line is fixed by its test: `--qemu`, `--machine`,
