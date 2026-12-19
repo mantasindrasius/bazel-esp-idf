@@ -82,10 +82,10 @@ jobs:
           set -eu
           out=examples/hello_esp32/bazel-bin
           mkdir -p "$RUNNER_TEMP/parity/bazel"
-          cp "$out/hello_esp32_src.elf"                 "$RUNNER_TEMP/parity/bazel/app.elf"
-          cp "$out/hello_esp32_src.bin"                 "$RUNNER_TEMP/parity/bazel/app.bin"
-          cp "$out/hello_esp32_src.bootloader.bin"      "$RUNNER_TEMP/parity/bazel/bootloader.bin"
-          cp "$out/hello_esp32_src.partition-table.bin" "$RUNNER_TEMP/parity/bazel/partition-table.bin"
+          cp "$out/hello_esp32_src_build/hello_esp32_src.elf" "$RUNNER_TEMP/parity/bazel/app.elf"
+          cp "$out/hello_esp32_src.bin"                       "$RUNNER_TEMP/parity/bazel/app.bin"
+          cp "$out/hello_esp32_src.bootloader.bin"            "$RUNNER_TEMP/parity/bazel/bootloader.bin"
+          cp "$out/hello_esp32_src.partition-table.bin"       "$RUNNER_TEMP/parity/bazel/partition-table.bin"
 
       - uses: actions/upload-artifact@v4
         with:
