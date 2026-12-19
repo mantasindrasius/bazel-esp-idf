@@ -107,3 +107,56 @@ sh_test(
     ],
     data = [":hello_esp32_src.flash"],
 )
+
+# The prebuilt path: the same main/hello.c linked against the arduino-esp32 4.0.0 esp32-libs package.
+esp_idf_firmware(
+    name = "hello_esp32_pre",
+    srcs = ["main/hello.c"],
+    chip = "esp32",
+)
+
+filegroup(
+    name = "hello_esp32_pre_app_bin",
+    srcs = [":hello_esp32_pre"],
+    output_group = "app_bin",
+)
+
+sh_test(
+    name = "hello_esp32_pre_elf_machine_test",
+    srcs = [CC_CHECKS + ":elf_machine.sh"],
+    args = [
+        "$(rootpath :hello_esp32_pre.elf)",
+        "94",
+    ],
+    data = [":hello_esp32_pre.elf"],
+)
+
+sh_test(
+    name = "hello_esp32_pre_image_test",
+    srcs = [CHECKS + ":esp_image.sh"],
+    args = [
+        "$(rootpath :hello_esp32_pre_app_bin)",
+        "esp32",
+    ],
+    data = [":hello_esp32_pre_app_bin"],
+)
+
+sh_test(
+    name = "hello_esp32_pre_symbols_test",
+    srcs = ["tests/elf_symbols.sh"],
+    args = [
+        "$(rootpath :hello_esp32_pre.elf)",
+        "app_main",
+        "call_start_cpu0",
+        "esp_log",
+    ],
+    data = [":hello_esp32_pre.elf"],
+)
+
+esp_idf_qemu_test(
+    name = "boot_test_pre",
+    expect = [
+        "Hello from bazel_esp_idf",
+    ],
+    firmware = ":hello_esp32_pre",
+)

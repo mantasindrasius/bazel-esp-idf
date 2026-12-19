@@ -31,6 +31,11 @@ git_override(
 bazel_dep(name = "rules_python", version = "2.5.0")
 bazel_dep(name = "rules_foreign_cc", version = "0.17.0")
 
+# The cc rules (cc_binary, cc_import) the prebuilt path's firmware and the generated libs BUILD
+# files load. Already in the module graph through bazel_cc_hermetic; the design (§10) names it as
+# a direct dependency of this module.
+bazel_dep(name = "rules_cc", version = "0.2.28")
+
 cc = use_extension("@bazel_cc_hermetic//cc:extensions.bzl", "cc")
 
 # --- The chip compilers ---------------------------------------------------------
@@ -265,10 +270,14 @@ tools.make(
 tools.m4(mode = "noop")
 tools.pkgconfig(mode = "noop")
 
-# The ESP-IDF source of the source path.
+# The ESP-IDF source of the source path, and the pinned prebuilt libs packages.
 esp_idf = use_extension("//esp_idf:extensions.bzl", "esp_idf")
 use_repo(
     esp_idf,
+    "esp_idf_libs_esp32",
+    "esp_idf_libs_esp32c3",
+    "esp_idf_libs_esp32c6",
+    "esp_idf_libs_esp32h2",
     "esp_idf_src",
     "qemu_dtc_src",
     "qemu_glib_src",
