@@ -1,0 +1,25 @@
+module(name = "example_components")
+
+bazel_dep(name = "bazel_esp_idf", version = "0.0.0")
+local_path_override(
+    module_name = "bazel_esp_idf",
+    path = "../..",
+)
+
+# An override takes effect in the root module only, so the example pins bazel_cc_hermetic itself.
+bazel_dep(name = "bazel_cc_hermetic", version = "0.0.0")
+git_override(
+    module_name = "bazel_cc_hermetic",
+    commit = "c924475afcb979da43e3e6b8d22b34b04a2882f9",
+    remote = "https://github.com/mantasindrasius/bazel-cc-hermetic.git",
+)
+
+bazel_dep(name = "rules_shell", version = "0.10.0")
+
+# Managed components, pinned by dependencies.lock (refresh: bazel run @bazel_esp_idf//esp_idf:update_components -- $PWD/main).
+esp_idf = use_extension("@bazel_esp_idf//esp_idf:extensions.bzl", "esp_idf")
+esp_idf.components(
+    lock = "//:dependencies.lock",
+    manifest = "//:main/idf_component.yml",
+)
+use_repo(esp_idf, "idf_components")

@@ -8,17 +8,17 @@
 
 ## Workflow
 
-- [wf 1] ✅ 2026-12-19 `/plan-red` Plan — PRD, changeset, initial discovery · PRD + this file — commit 1
+- [wf 1] ✅ 2026-12-19 `/plan-red` Plan — PRD, changeset, initial discovery · PRD + this file @ `117ede6`
   - [x] Record initial discovery
   - [x] Cross-check docs/todo/ and docs/code-issues/
   - [x] Create/update PRD documentation
   - [x] Create changeset
-- [wf 2] ⬜ `/plan-red` Red — acceptance and failing tests, committed ·
-  - [ ] Build and baseline healthy (Step 7)
-  - [ ] Create failing acceptance tests
-  - [ ] Run acceptance tests (verify they fail)
-  - [ ] TDD Red — write failing unit/integration tests
-  - [ ] Tests committed with the changeset
+- [wf 2] ✅ 2026-12-19 `/plan-red` Red — acceptance and failing tests, committed · 7 failing: 2 root tests (lock parser, Review Focus 5) and 5 in examples/components (4 stop at analysis on the empty hub) — commit 2
+  - [x] Build and baseline healthy (Step 7)
+  - [x] Create failing acceptance tests
+  - [x] Run acceptance tests (verify they fail)
+  - [x] TDD Red — write failing unit/integration tests
+  - [x] Tests committed with the changeset
 - [wf 3] ⬜ `/green #glm` Green — implement until every red test passes ·
   - [ ] `esp_idf/private/component.bzl`: `esp_idf_component(name, srcs, hdrs, includes, requires, priv_requires, deps)` returns `EspIdfComponentInfo` and, on the prebuilt path, a `CcInfo` (a `cc_library` on the chip toolchain); exported from `esp_idf/defs.bzl`
   - [ ] Source path: `esp_idf_project_tree` puts each component under `components/<name>/` with a generated `CMakeLists.txt` that calls `idf_component_register(SRCS … INCLUDE_DIRS … REQUIRES … PRIV_REQUIRES …)`; `deps` become `REQUIRES` of the component names
@@ -30,7 +30,7 @@
   - [ ] `esp_idf/private/update_components.sh` + `//esp_idf:update_components` (`bazel run`): runs the hermetic `idf_component_manager` from `idf_pip` to refresh a `dependencies.lock` in the caller's workspace
   - [ ] `examples/components/`: local component `blink_led` (`requires = ["driver"]`), firmware on both paths, managed `espressif/led_strip` on the source path, `partitions.csv` with a 2 MB factory app, `MODULE.bazel` with its own `git_override(bazel_cc_hermetic)` and `esp_idf.components(...)`
   - [ ] Acceptance: `//esp_idf/tests:managed_components_need_sdkconfig_test` passes
-  - [ ] Acceptance: `//esp_idf/private:components_lock_test` passes
+  - [ ] Acceptance: `//esp_idf/tests:components_lock_test` passes
   - [ ] Acceptance: `examples/components` `//:components_src_symbols_test` passes
   - [ ] Acceptance: `examples/components` `//:components_pre_symbols_test` passes
   - [ ] Acceptance: `examples/components` `//:managed_led_strip_symbols_test` passes
@@ -73,8 +73,8 @@ State A below is distilled from that file. Do not duplicate grep traces or file 
   `partitions`, the analysis check), `esp_idf/private/source_build.bzl` (partition CSV input)
 - **Extension**: `esp_idf/extensions.bzl` (tag `components`, hub `idf_components`)
 - **Tools**: `esp_idf/private/update_components.sh` (new), `esp_idf/BUILD.bazel` (`:update_components`)
-- **Tests**: `esp_idf/tests/BUILD.bazel` (RF5 analysis test), `esp_idf/private/BUILD.bazel`
-  (`components_lock_test`), `esp_idf/private/testdata/dependencies.lock` (fixture)
+- **Tests**: `esp_idf/tests/BUILD.bazel` (RF5 analysis test, `components_lock_test`),
+  `esp_idf/tests/components_lock_test.bzl` (inline fixture lock), `esp_idf/tests/firmware_analysis_test.bzl`
 - **Examples**: `examples/components/` (new workspace)
 - **Docs** (at wrap): `docs/features/components.md` (new), `docs/features/firmware.md`,
   `docs/architecture.md`, `README.md`, `docs/changelog/…`, `docs/changesets/…`
@@ -191,8 +191,18 @@ no CMake-to-Bazel translator, so managed components there are refused, not half-
 **Method:** V1, fail→pass — Review Focus 5 analysis test, a lock-parser unit test, and the
 `examples/components` workspace tests.
 **Command:** `bazel test //esp_idf/...` in the root, then `tests/run_examples.sh components`.
-**Before:** *(recorded in commit 2)* — every test below fails: the owned surface is stubs
-(`TODO(pr-8)`) that return typed placeholders.
+**Before:** recorded 2026-12-19, commit 2. Baseline on this branch before the red step: root
+`bazel build //...` passes; the tests n2–n7 own fail for their own reasons (inherited).
+
+- `bazel test //esp_idf/tests:components_lock_test //esp_idf/tests:managed_components_need_sdkconfig_test --test_output=errors` → `Executed 2 out of 2 tests: 2 fail locally.`
+  - `components_lock_test` (`esp_idf/tests/components_lock_test.bzl:32`) — `Expected "["espressif/led_strip"]", but got "[]"` (the `parse_dependencies_lock` stub)
+  - `managed_components_need_sdkconfig_test` (`esp_idf/tests/firmware_analysis_test.bzl:7`) — `Expected failure of target_under_test, but found success` (Review Focus 5: the prebuilt rule does not check yet)
+- `cd examples/components && bazel test //... --keep_going --test_output=errors`:
+  - `components_src` does not analyse (`examples/components/BUILD.bazel:15`): `no such package '@@bazel_esp_idf++esp_idf+idf_components//espressif__led_strip'` — the hub is an empty placeholder, so `components_src_symbols_test`, `managed_led_strip_symbols_test`, `partition_table_test` and `boot_test` are not built;
+  - `components_pre_symbols_test` — `not an ELF file: ./components_pre.elf` (`Executed 1 out of 1 test: 1 fails locally.`).
+- Edge cases: the lock parser leaves out the `idf` entry and names the repo `espressif__led_strip`;
+  Review Focus 5's message must contain both "managed_components work on the source path only" and "add an sdkconfig".
+- `bazel build //...` in the root passes with the stubs.
 **After:** all 7 tests pass; `bazel build //...` in the root stays green.
 
 ## Testing Plan
@@ -237,8 +247,8 @@ URL, hash per component; the `idf` pseudo-dependency is skipped; a component wit
 
 - **Analysis test**: `//esp_idf/tests:managed_components_need_sdkconfig_test` — a firmware with
   no `sdkconfig` and one managed component fails in analysis with `add an sdkconfig` (Review Focus 5)
-- **Unit test**: `//esp_idf/private:components_lock_test` — `parse_dependencies_lock` on
-  `esp_idf/private/testdata/dependencies.lock`
+- **Unit test**: `//esp_idf/tests:components_lock_test` — `parse_dependencies_lock` on
+  the inline fixture lock in `esp_idf/tests/components_lock_test.bzl`
 - **Example**: `examples/components` `//:components_src_symbols_test` — `blink_led_init`,
   `app_main` defined in the source-path ELF
 - **Example**: `examples/components` `//:components_pre_symbols_test` — the same symbols in the
@@ -259,6 +269,16 @@ URL, hash per component; the `idf` pseudo-dependency is skipped; a component wit
 
 ## Decisions & Trade-offs
 
+- **Red step (pass 2), decided without review:** `bazel_skylib` is no longer a dev dependency of the
+  root: consumers load the `//esp_idf` package for `:update_components`, and that package holds n2's
+  skylib `chips_test`. It is already in the module graph through `bazel_cc_hermetic`, so no new
+  dependency. The unit test is `//esp_idf/tests:components_lock_test` with an inline fixture lock
+  (a Starlark unit test cannot read a file); Review Focus 5 is
+  `//esp_idf/tests:managed_components_need_sdkconfig_test` in a new `firmware_analysis_test.bzl`.
+  `examples/components` pins `espressif/led_strip` 3.1.1 with its registry `component_hash`
+  (`027f68f2…fce9`, read from the component registry API on 2026-12-19); the lock has no
+  `manifest_hash` yet — the Green row regenerates it with `bazel run //esp_idf:update_components`.
+  The hub stub is empty, so 4 of the 5 example tests stop at analysis until Green.
 - **Complexity 5 is a boundary warning.** Components, managed components and partitions share one
   seam: what goes into the CMake project tree and the prebuilt link besides `main`. Splitting them
   would make two nodes edit `project.bzl` and the macro back to back. Kept as one node; the
@@ -284,7 +304,7 @@ prebuilt rule that holds the RF5 check).
 
 ## Stack Context
 
-**Stack**: bazel_esp_idf · slug **`#esp-idf`** — this PR is **8 of 10** · #pending
+**Stack**: bazel_esp_idf · slug **`#esp-idf`** — this PR is **8 of 10** · [#9](https://github.com/mantasindrasius/bazel-esp-idf/pull/9)
 **Branch**: `pr-8-esp-idf` · **Base**: `pr-7-esp-idf`
 **Successor**: `pr-9-esp-idf`. This PR's own GitHub URL is recorded here after submit.
 **Kind**: feature · behaviour-adds — the `Type` from the header

@@ -94,6 +94,16 @@ esp_idf_src = repository_rule(
     doc = "The ESP-IDF v6.1.1 source tree (@esp_idf_src//:all).",
 )
 
+def _idf_components_hub_impl(rctx):
+    # TODO(pr-8): one repo per locked registry component, and the hub's //espressif__<name>
+    # targets. Until then the hub is empty.
+    rctx.file("BUILD.bazel", 'filegroup(name = "all", srcs = [], visibility = ["//visibility:public"])\n')
+
+_idf_components_hub = repository_rule(
+    implementation = _idf_components_hub_impl,
+    doc = "The empty placeholder of the @idf_components hub.",
+)
+
 def _esp_idf_impl(module_ctx):
     esp_idf_src(name = "esp_idf_src")
     qemu_sources(module_ctx)
@@ -104,9 +114,24 @@ def _esp_idf_impl(module_ctx):
             sha256 = _LIBS_SHA256[chip],
             url = "{}/{}-4.0.0.zip".format(_LIBS_RELEASE_URL, CHIPS[chip].libs_package),
         )
+
+    # TODO(pr-8): implement — for each `components` tag, parse_dependencies_lock(lock), one repo per
+    # registry component (download checked against the lock), and the hub idf_components with one
+    # package per component (//espressif__led_strip). Until then the hub is empty.
+    if any([mod.tags.components for mod in module_ctx.modules]):
+        _idf_components_hub(name = "idf_components")
     return module_ctx.extension_metadata(reproducible = True)
+
+_components = tag_class(
+    attrs = {
+        "lock": attr.label(mandatory = True, doc = "The dependencies.lock that pins every managed component."),
+        "manifest": attr.label(mandatory = True, doc = "The idf_component.yml the lock was resolved from."),
+    },
+    doc = "IDF Component Manager dependencies, pinned by a lock; creates the hub @idf_components.",
+)
 
 esp_idf = module_extension(
     implementation = _esp_idf_impl,
+    tag_classes = {"components": _components},
     doc = "Creates esp_idf_src, the ESP-IDF v6.1.1 source tree (@esp_idf_src//:all), the QEMU build's pinned sources, and esp_idf_libs_<chip>, the arduino-esp32 4.0.0 libs packages.",
 )

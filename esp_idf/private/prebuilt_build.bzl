@@ -18,6 +18,7 @@ Everything runs hermetically: the package from the pinned repo rule, the tools f
 load("@bazel_cc_hermetic//cc:defs.bzl", "platform_binary")
 load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
 load("//esp_idf:chips.bzl", "CHIPS")
+load(":component.bzl", "EspIdfComponentInfo")
 load(":libs_settings.bzl", "EspIdfLibsSettingsInfo")
 load(":providers.bzl", "EspIdfFirmwareInfo")
 
@@ -61,6 +62,8 @@ def _elf2image(ctx, name, elf, out, settings, mnemonic):
     )
 
 def _esp_idf_prebuilt_firmware_impl(ctx):
+    # TODO(pr-8): link `components`, use `partitions`, and fail in analysis when
+    # `managed_components` is set: "managed_components work on the source path only — add an sdkconfig".
     chip = ctx.attr.chip
     settings = ctx.attr.settings[EspIdfLibsSettingsInfo]
     elf = ctx.attr.elf[DefaultInfo].files_to_run.executable
@@ -121,10 +124,13 @@ esp_idf_prebuilt_firmware = rule(
             doc = "The libs package's bootloader ELF (its :bootloader_elf).",
         ),
         "chip": attr.string(mandatory = True, doc = "A key of CHIPS."),
+        "components": attr.label_list(providers = [EspIdfComponentInfo]),
         "elf": attr.label(
             mandatory = True,
             doc = "The linked app's ELF (the platform_binary target).",
         ),
+        "managed_components": attr.label_list(),
+        "partitions": attr.label(allow_single_file = [".csv"]),
         "settings": attr.label(
             mandatory = True,
             providers = [EspIdfLibsSettingsInfo],
@@ -137,7 +143,7 @@ esp_idf_prebuilt_firmware = rule(
     doc = "A prebuilt-path firmware's outputs as EspIdfFirmwareInfo; output groups elf, app_bin, bootloader_bin, partition_table_bin.",
 )
 
-def esp_idf_prebuilt_build(name, chip, srcs, visibility = None, tags = None):
+def esp_idf_prebuilt_build(name, chip, srcs, components = [], managed_components = [], partitions = None, visibility = None, tags = None):
     """The prebuilt-path firmware `name` for `chip` from `srcs`.
 
     Builds `srcs` as a native `cc_binary` on the chip's platform, linked against the
@@ -187,7 +193,10 @@ def esp_idf_prebuilt_build(name, chip, srcs, visibility = None, tags = None):
         name = name,
         bootloader_elf = Label(_libs(chip) + "//:bootloader_elf"),
         chip = chip,
+        components = components,
         elf = ":" + name + "_elf",
+        managed_components = managed_components,
+        partitions = partitions,
         settings = Label(_libs(chip) + "//:settings"),
         tags = tags,
         visibility = visibility,

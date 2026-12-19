@@ -25,6 +25,7 @@ platform). Everything it needs reaches it through this module's own targets:
 
 load("@rules_foreign_cc//foreign_cc:defs.bzl", "cmake")
 load("//esp_idf:chips.bzl", "CHIPS")
+load(":component.bzl", "EspIdfComponentInfo")
 load(":providers.bzl", "EspIdfFirmwareInfo", "EspIdfToolchainBundleInfo")
 
 # The apparent module name of bazel_esp_idf. It resolves both in this module's
@@ -250,6 +251,7 @@ _OUTPUT_SUFFIXES = {
 }
 
 def _esp_idf_firmware_info_impl(ctx):
+    # TODO(pr-8): put `components`, `managed_components` and `partitions` into the project tree.
     chip = ctx.attr.chip
     if chip not in CHIPS:
         fail("esp_idf_firmware_info: unknown chip '{}'; the chips of bazel_esp_idf are: {}".format(
@@ -329,6 +331,9 @@ esp_idf_firmware_info = rule(
     attrs = {
         "build": attr.label(mandatory = True),
         "chip": attr.string(mandatory = True),
+        "components": attr.label_list(providers = [EspIdfComponentInfo]),
+        "managed_components": attr.label_list(),
+        "partitions": attr.label(allow_single_file = [".csv"]),
         "project_name": attr.string(mandatory = True),
         "_flash_args_py": attr.label(default = _FLASH_ARGS_PY, allow_single_file = True),
         "_idf_python": attr.label(default = _IDF_PYTHON),

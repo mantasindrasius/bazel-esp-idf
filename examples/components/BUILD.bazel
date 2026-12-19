@@ -1,0 +1,90 @@
+load("@bazel_esp_idf//esp_idf:defs.bzl", "esp_idf_firmware", "esp_idf_qemu_test")
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
+
+IDF_PYTHON = "@bazel_esp_idf//esp_idf/private:idf_python"
+
+GEN_ESP32PART = "@bazel_esp_idf//esp_idf/private:gen_esp32part"
+
+# The source path: the local blink_led component, the managed espressif/led_strip (pinned in
+# dependencies.lock) and the custom partitions.csv.
+esp_idf_firmware(
+    name = "components_src",
+    srcs = ["main/main_led_strip.c"],
+    chip = "esp32",
+    components = ["//components/blink_led"],
+    managed_components = ["@idf_components//espressif__led_strip"],
+    partitions = "partitions.csv",
+    sdkconfig = "sdkconfig.defaults",
+)
+
+# The prebuilt path: the same local component and partition table; no managed components.
+esp_idf_firmware(
+    name = "components_pre",
+    srcs = ["main/main.c"],
+    chip = "esp32",
+    components = ["//components/blink_led"],
+    partitions = "partitions.csv",
+)
+
+filegroup(
+    name = "components_src_partition_table_bin",
+    srcs = [":components_src"],
+    output_group = "partition_table_bin",
+)
+
+sh_test(
+    name = "components_src_symbols_test",
+    srcs = ["tests/elf_symbols.sh"],
+    args = [
+        "$(rootpath :components_src.elf)",
+        "app_main",
+        "blink_led_init",
+    ],
+    data = [":components_src.elf"],
+)
+
+sh_test(
+    name = "components_pre_symbols_test",
+    srcs = ["tests/elf_symbols.sh"],
+    args = [
+        "$(rootpath :components_pre.elf)",
+        "app_main",
+        "blink_led_init",
+    ],
+    data = [":components_pre.elf"],
+)
+
+sh_test(
+    name = "managed_led_strip_symbols_test",
+    srcs = ["tests/elf_symbols.sh"],
+    args = [
+        "$(rootpath :components_src.elf)",
+        "led_strip_new_rmt_device",
+    ],
+    data = [":components_src.elf"],
+)
+
+sh_test(
+    name = "partition_table_test",
+    srcs = ["tests/factory_partition.sh"],
+    args = [
+        "$(rootpath %s)" % IDF_PYTHON,
+        "$(rootpath %s)" % GEN_ESP32PART,
+        "$(rootpath :components_src_partition_table_bin)",
+    ],
+    data = [
+        GEN_ESP32PART,
+        IDF_PYTHON,
+        ":components_src_partition_table_bin",
+    ],
+)
+
+esp_idf_qemu_test(
+    name = "boot_test",
+    expect = [
+        "ESP-IDF v6.1.1 2nd stage bootloader",
+        "Calling app_main()",
+        "blink_led component ready",
+    ],
+    firmware = ":components_src",
+)

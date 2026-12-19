@@ -100,6 +100,7 @@ exports_files([
     "flash_args.py",
     "monitor.sh.tpl",
     "qemu_runner.py",
+    "update_components.sh",
     "sdkconfig_target_check.sh",
 ])
 
