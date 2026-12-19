@@ -29,7 +29,10 @@ so the proof stops at the command line and the monitor start; a real-device flas
 recorded as `docs/todo/2026-12-19-esp-idf-real-device-flash-check.md` (the stack settled "no V4
 nodes"). The branch sat on `pr-3-esp-idf` instead of its GitHub base `pr-4-esp-idf` by supervisor
 decision while n4 was still being implemented (n4's fake-firmware test blobs vendored here
-byte-identically); the cascade restores the order.
+byte-identically); the cascade has since restored the order — at n4's green and wrap
+(`origin/pr-4-esp-idf` `acd2018`) this branch was rebased onto it, the vendored blobs resolving
+add/add with n4's identical copies, keeping n4's QEMU targets and this PR's flash/monitor targets
+side by side.
 
 **Verification:** `buildifier` clean on the changed Starlark files; `bazel --nohome_rc build //...`
 green; `bazel --nohome_rc test //esp_idf/...` green (7/7, the two new tests included);

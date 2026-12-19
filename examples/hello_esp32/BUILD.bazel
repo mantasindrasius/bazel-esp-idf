@@ -83,6 +83,7 @@ sh_test(
     args = ["$(rootpath :hello_esp32_src.elf)"],
     data = [":hello_esp32_src.elf"],
 )
+
 # Boots the source-path firmware in Espressif QEMU (machine esp32).
 esp_idf_qemu_test(
     name = "boot_test",
