@@ -1,0 +1,5 @@
+load(":chips_test.bzl", "chips_table_test")
+
+exports_files(["chips.bzl"])
+
+chips_table_test(name = "chips_test")

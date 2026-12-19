@@ -1,0 +1,17 @@
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
+
+# The hashed Python locks of idf_pip, one for each host platform.
+# TODO(pr-2): requirements.in, constraints.txt, the three locks and update_locks.sh.
+_LOCKS = glob(
+    ["requirements_lock_*.txt"],
+    allow_empty = True,
+)
+
+exports_files(_LOCKS)
+
+sh_test(
+    name = "locks_test",
+    srcs = ["locks_test.sh"],
+    args = ["$(rootpath %s)" % lock for lock in _LOCKS],
+    data = _LOCKS,
+)

@@ -1,0 +1,36 @@
+load("@bazel_cc_hermetic//cc:defs.bzl", "platform_binary")
+load("@rules_cc//cc:cc_binary.bzl", "cc_binary")
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
+
+CHECKS = "@bazel_cc_hermetic//tests/checks"
+
+# The e_machine of each chip's ELF: 94 (EM_XTENSA) for esp32, 243 (EM_RISCV) for the riscv chips.
+_CHIPS = {
+    "esp32": "94",
+    "esp32c3": "243",
+    "esp32c6": "243",
+    "esp32h2": "243",
+}
+
+cc_binary(
+    name = "hello",
+    srcs = ["hello.c"],
+    linkopts = ["-nostdlib"],
+    tags = ["manual"],
+)
+
+[platform_binary(
+    name = "hello_" + chip,
+    binary = ":hello",
+    platform = "@bazel_esp_idf//esp_idf/platforms:" + chip,
+) for chip in _CHIPS]
+
+[sh_test(
+    name = chip + "_elf_machine_test",
+    srcs = [CHECKS + ":elf_machine.sh"],
+    args = [
+        "$(rootpath :hello_%s)" % chip,
+        machine,
+    ],
+    data = [":hello_" + chip],
+) for chip, machine in _CHIPS.items()]

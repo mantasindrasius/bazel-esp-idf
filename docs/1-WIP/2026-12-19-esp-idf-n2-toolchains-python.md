@@ -8,17 +8,17 @@
 
 ## Workflow
 
-- [wf 1] ✅ 2026-12-19 `/plan-red` Plan — PRD, changeset, initial discovery · PRD + this file — commit 1
+- [wf 1] ✅ 2026-12-19 `/plan-red` Plan — PRD, changeset, initial discovery · PRD + this file @ `4dbc975`
   - [x] Record initial discovery
   - [x] Cross-check docs/todo/ and docs/code-issues/
   - [x] Create/update PRD documentation
   - [x] Create changeset
-- [wf 2] ⬜ `/plan-red` Red — acceptance and failing tests, committed ·
-  - [ ] Build and baseline healthy (Step 7)
-  - [ ] Create failing acceptance tests
-  - [ ] Run acceptance tests (verify they fail)
-  - [ ] TDD Red — write failing unit/integration tests
-  - [ ] Tests committed with the changeset
+- [wf 2] ✅ 2026-12-19 `/plan-red` Red — acceptance and failing tests, committed · 7 failing (3 root, 4 in examples/toolchains) — commit 2
+  - [x] Build and baseline healthy (Step 7)
+  - [x] Create failing acceptance tests
+  - [x] Run acceptance tests (verify they fail)
+  - [x] TDD Red — write failing unit/integration tests
+  - [x] Tests committed with the changeset
 - [wf 3] ⬜ `/green #glm` Green — implement until every red test passes ·
   - [ ] pin git_override(bazel_cc_hermetic) to H1's PR head commit once H1's Green row is ✅
   - [ ] Milestone 1: root `MODULE.bazel` — `bazel_dep(bazel_cc_hermetic)` with `git_override` (the H1 pin above); `cc.archive` for xtensa and riscv32 gcc `esp-15.2.0_20251204` on `linux-x86_64`, `linux-aarch64`, `macos-aarch64` (URLs and sha256 from `## Technical Changes`); `cc.compiler` per arch with `env = {"GCC_EXEC_PREFIX": "{archive_root}/lib/gcc/"}`; `cc.target` `esp32`, `esp32c3`, `esp32c6`, `esp32h2` (`freestanding = True`, cpu + `@platforms//os:none`, chip `tool_prefix`); zig 0.17.1 archives × 3 hosts and host targets `linux_x86_64`, `linux_aarch64`, `macos_aarch64`; `register_toolchains` as H1 prescribes for a library module
@@ -206,11 +206,21 @@ tools. `bazel_cc_hermetic` accepts `cc` tags only from the root module today; H1
 
 **Method:** V1 fail→pass — 3 root tests and 4 consumer tests.
 **Command:** `bazel test //esp_idf/...` in the root; `tests/run_examples.sh toolchains`.
-**Before:** *(recorded in commit 2)* — failing: `//esp_idf:chips_test` (stub `CHIPS` values),
-`//esp_idf/private:idf_python_test` (stub exits 1 "not implemented (TODO(pr-2))"),
-`//esp_idf/python:locks_test` (no locks); `examples/toolchains`: the 4 `*_elf_machine_test` fail
-(no toolchain for the chip platforms; after the Green row's tags, until H1 is pinned, module
-resolution fails on the non-root `cc` tags).
+**Before:** recorded 2026-12-19, commit 2 — 7 failing, each for this node's missing implementation.
+Baseline before the red step: the root built nothing (`ERROR: no targets found beneath ''` — n1's
+skeleton has no targets yet; n1's Implement row owns that); no pre-existing test failures.
+
+- `bazel test //esp_idf/... --test_output=errors` → `Executed 3 out of 3 tests: 3 fail locally.`
+  - `//esp_idf:chips_test` (`esp_idf/chips_test.bzl:23`) — `esp32.arch (Expected "xtensa", but got "")` … (the `TODO(pr-2)` placeholder `CHIPS`)
+  - `//esp_idf/private:idf_python_test` (`esp_idf/private/idf_python_test.sh:9`) — `FAIL: -m esptool version exited non-zero: idf_python: not implemented (TODO(pr-2))`
+  - `//esp_idf/python:locks_test` (`esp_idf/python/locks_test.sh:12`) — `FAIL: no lock files: expected requirements_lock_{linux_x86_64,linux_aarch64,macos_aarch64}.txt`
+- `cd examples/toolchains && bazel test //...` → analysis fails: `While resolving toolchains for
+  target //:hello (…): No matching toolchains found for types: @bazel_tools//tools/cpp:toolchain_type`
+  (no chip toolchain is registered: `bazel_esp_idf` declares no `cc` tags yet), so
+  `esp32_elf_machine_test`, `esp32c3_elf_machine_test`, `esp32c6_elf_machine_test`,
+  `esp32h2_elf_machine_test` (`examples/toolchains/BUILD.bazel:29`) cannot pass. After the Green
+  row adds the tags, they keep failing at module resolution until `git_override` points at H1.
+- `bazel build //...` in the root passes with the stubs.
 **After:** all 7 pass; `tests/run_examples.sh esp_idf_legacy` still passes.
 
 ## Testing Plan
@@ -267,6 +277,16 @@ launcher's 3 call forms; lock integrity offline.
 
 ## Decisions & Trade-offs
 
+- **Red step (pass 2), decided without review:** `//esp_idf/private:idf_python` is an `sh_binary`
+  stub, not a `py_binary`, so the red step needs no `rules_python`, locks or Python toolchain; the
+  Green row replaces it. The 4 platforms in `esp_idf/platforms/BUILD.bazel` are real (cpu +
+  `os:none`) because they are labels successors transition to; their `TODO(pr-2)` asks the Green row
+  to give the three riscv32 chips distinct toolchain selection the way `bazel_cc_hermetic`'s hub
+  platforms do. The red step added `bazel_dep`s `platforms`, `rules_shell` and (dev) `bazel_skylib`
+  to the root — all three already in the module graph through `bazel_cc_hermetic`, so no new
+  external dependency. `locks_test` checks the locks offline; `update_locks.sh --check` stays a CI
+  step (Milestone 9). `MODULE.bazel.lock` files are not committed by the red step; the Green row
+  generates them.
 - **Complexity 5 — boundary warning, kept.** Toolchains, platforms and Python are one node because
   each is surface the source path (n3) needs at once, and none is observable alone except through a
   consumer. Splitting Python out would add a node with no consumer until n3.
@@ -288,7 +308,7 @@ launcher's 3 call forms; lock integrity offline.
 
 ## Stack Context
 
-**Stack**: bazel_esp_idf · slug **`#esp-idf`** — this PR is **2 of 10** · #pending
+**Stack**: bazel_esp_idf · slug **`#esp-idf`** — this PR is **2 of 10** · [#2](https://github.com/mantasindrasius/bazel-esp-idf/pull/2)
 **Branch**: `pr-2-esp-idf` · **Base**: `pr-1-esp-idf`
 **Successor**: `pr-3-esp-idf`. This PR's own GitHub URL is recorded here after submit.
 **Kind**: feature · behaviour-adds — the `Type` from the header

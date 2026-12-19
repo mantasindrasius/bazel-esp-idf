@@ -1,0 +1,37 @@
+# One platform for each chip of esp_idf/chips.bzl: an Espressif SoC with no operating system.
+# TODO(pr-2): the three riscv32 chips share cpu + os here; pick each chip's own toolchain the way
+# bazel_cc_hermetic's hub platforms do (a per-target constraint, cc_hermetic issue #34) when the
+# chip targets land.
+package(default_visibility = ["//visibility:public"])
+
+platform(
+    name = "esp32",
+    constraint_values = [
+        "@platforms//cpu:xtensa",
+        "@platforms//os:none",
+    ],
+)
+
+platform(
+    name = "esp32c3",
+    constraint_values = [
+        "@platforms//cpu:riscv32",
+        "@platforms//os:none",
+    ],
+)
+
+platform(
+    name = "esp32c6",
+    constraint_values = [
+        "@platforms//cpu:riscv32",
+        "@platforms//os:none",
+    ],
+)
+
+platform(
+    name = "esp32h2",
+    constraint_values = [
+        "@platforms//cpu:riscv32",
+        "@platforms//os:none",
+    ],
+)

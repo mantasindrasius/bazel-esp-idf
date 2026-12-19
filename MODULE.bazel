@@ -10,3 +10,7 @@ module(
 
 # The root module's own test drives tests/run_examples.sh (the shared example runner).
 bazel_dep(name = "rules_shell", version = "0.10.0")
+# The platforms of the chips, and the rules the root module's tests use. All three are already in
+# the module graph through bazel_cc_hermetic.
+bazel_dep(name = "platforms", version = "1.1.0")
+bazel_dep(name = "bazel_skylib", version = "1.9.2", dev_dependency = True)

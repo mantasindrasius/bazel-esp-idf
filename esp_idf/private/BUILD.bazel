@@ -1,0 +1,24 @@
+load("@rules_shell//shell:sh_binary.bzl", "sh_binary")
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
+
+package(default_visibility = ["//visibility:public"])
+
+# The hermetic Python interpreter of the ESP-IDF build (CMake gets it as -DPYTHON=…).
+# TODO(pr-2): implement — a py_binary over idf_python.py with every idf_pip requirement.
+sh_binary(
+    name = "idf_python",
+    srcs = ["idf_python_stub.sh"],
+)
+
+sh_test(
+    name = "idf_python_test",
+    srcs = ["idf_python_test.sh"],
+    args = [
+        "$(rootpath :idf_python)",
+        "$(rootpath testdata/print_argv.py)",
+    ],
+    data = [
+        "testdata/print_argv.py",
+        ":idf_python",
+    ],
+)
