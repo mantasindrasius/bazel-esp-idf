@@ -2,6 +2,7 @@ load("@rules_shell//shell:sh_test.bzl", "sh_test")
 load("//esp_idf:defs.bzl", "esp_idf_qemu_test")
 load("//esp_idf/private:flash.bzl", "esp_idf_flash", "esp_idf_monitor")
 load(":fake_firmware.bzl", "fake_esp_idf_firmware")
+load(":libs_build_test.bzl", "libs_build_test")
 load(":qemu_test_analysis_test.bzl", "unsupported_chip_test")
 
 exports_files(
@@ -61,3 +62,6 @@ sh_test(
     args = ["$(rootpath :fake_esp32.monitor)"],
     data = [":fake_esp32.monitor"],
 )
+
+# The BUILD file generated from a libs package's flags/* (fixture flags, arduino-esp32 4.0.0 format).
+libs_build_test(name = "libs_build_test")
