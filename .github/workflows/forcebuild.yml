@@ -1,0 +1,86 @@
+# `#forcebuild` in a comment on a draft PR starts the build checks that drafts skip.
+#
+# A run triggered by issue_comment runs main's workflow at main's commit, so its checks would not
+# attach to the PR. This workflow instead dispatches each build workflow on the PR's head branch
+# (workflow_dispatch), then reports each run back as a commit status on the head commit:
+# GitHub links workflow_dispatch check suites to the commit but not to the PR, so the runs
+# themselves do not appear in the PR's checks — commit statuses do. One status per workflow,
+# `forcebuild / <workflow>`, pending while the run goes and success/failure when it ends, each
+# linking to its run. Only the owner, members and collaborators can trigger it, and only for
+# branches of this repo.
+
+name: Force build
+
+on:
+  issue_comment:
+    types: [created]
+
+permissions:
+  actions: write
+  statuses: write
+  pull-requests: read
+
+jobs:
+  dispatch:
+    name: force build
+    if: >-
+      github.event.issue.pull_request &&
+      contains(github.event.comment.body, '#forcebuild') &&
+      contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association)
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      PR: ${{ github.event.issue.number }}
+    steps:
+      - name: Dispatch the build workflows and report them on the head commit
+        run: |
+          set -eu
+          head_repo=$(gh pr view "$PR" --repo "$REPO" --json headRepositoryOwner,headRepository --jq '.headRepositoryOwner.login + "/" + .headRepository.name')
+          if [ "$head_repo" != "$REPO" ]; then
+            echo "PR #$PR comes from $head_repo; #forcebuild only dispatches branches of $REPO." >&2
+            exit 1
+          fi
+          ref=$(gh pr view "$PR" --repo "$REPO" --json headRefName --jq .headRefName)
+          sha=$(gh pr view "$PR" --repo "$REPO" --json headRefOid --jq .headRefOid)
+          since=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+
+          status() { # <state> <context> <url> <description>
+            gh api -X POST "repos/$REPO/statuses/$sha" -f state="$1" -f context="$2" \
+              -f target_url="$3" -f description="$4" --silent
+          }
+
+          : > runs.txt
+          for wf in ci.yml; do
+            gh workflow run "$wf" --repo "$REPO" --ref "$ref"
+            id=""
+            for _ in $(seq 1 30); do
+              id=$(gh run list --repo "$REPO" --workflow "$wf" --branch "$ref" --event workflow_dispatch \
+                --json databaseId,headSha,createdAt --limit 10 \
+                --jq "[.[] | select(.headSha == \"$sha\" and .createdAt >= \"$since\")][0].databaseId // empty")
+              [ -n "$id" ] && break
+              sleep 5
+            done
+            if [ -z "$id" ]; then
+              echo "no run found for $wf on $ref at $sha" >&2
+              status error "forcebuild / $wf" "$GITHUB_SERVER_URL/$REPO/actions" "dispatch found no run"
+              continue
+            fi
+            name=$(gh run view "$id" --repo "$REPO" --json workflowName --jq .workflowName)
+            url="$GITHUB_SERVER_URL/$REPO/actions/runs/$id"
+            status pending "forcebuild / $name" "$url" "running (#forcebuild)"
+            echo "$id $name" >> runs.txt
+            echo "dispatched $wf on $ref ($sha): run $id"
+          done
+
+          failed=0
+          while read -r id name; do
+            if gh run watch "$id" --repo "$REPO" --exit-status --interval 30 > /dev/null 2>&1; then
+              status success "forcebuild / $name" "$GITHUB_SERVER_URL/$REPO/actions/runs/$id" "passed (#forcebuild)"
+            else
+              status failure "forcebuild / $name" "$GITHUB_SERVER_URL/$REPO/actions/runs/$id" "failed (#forcebuild)"
+              failed=1
+            fi
+          done < runs.txt
+          exit "$failed"

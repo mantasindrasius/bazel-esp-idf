@@ -1,9 +1,10 @@
 module(name = "example_esp_idf")
 
 bazel_dep(name = "bazel_cc_hermetic", version = "0.0.0")
-local_path_override(
+git_override(
     module_name = "bazel_cc_hermetic",
-    path = "../..",
+    commit = "c924475afcb979da43e3e6b8d22b34b04a2882f9",
+    remote = "https://github.com/mantasindrasius/bazel-cc-hermetic.git",
 )
 
 bazel_dep(name = "platforms", version = "1.1.0")
@@ -24,11 +25,9 @@ cc.archive(
     strip_prefix = "xtensa-esp-elf",
     urls = ["https://github.com/espressif/crosstool-NG/releases/download/esp-14.4.0_20261030/xtensa-esp-elf-14.4.0_20261030-x86_64-linux-gnu.tar.gz"],
 )
-
 cc.compiler(
     name = "xtensa_esp_gcc",
     archive = "xtensa_esp_gcc",
-    family = "gcc",
     # The dynconfig compiler resolves its install prefix absolutely, which
     # puts machine-specific absolute paths into every depfile and fails
     # Bazel's absolute-path inclusion check. The relative GCC_EXEC_PREFIX
@@ -36,8 +35,8 @@ cc.compiler(
     # instead; `{archive_root}` is the placeholder for the archive's
     # execroot-relative root, so no repository path is hardcoded here.
     env = {"GCC_EXEC_PREFIX": "{archive_root}/lib/gcc/"},
+    family = "gcc",
 )
-
 cc.target(
     name = "esp32",
     compiler = "xtensa_esp_gcc",
@@ -110,7 +109,6 @@ cc.target(
     tool_prefix = "xtensa-esp32-elf-",
     triple = "xtensa-esp32-elf",
 )
-
 use_repo(cc, "cc_toolchains")
 
 register_toolchains("@cc_toolchains//:all")

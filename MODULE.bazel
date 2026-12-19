@@ -1,0 +1,12 @@
+"""bazel_esp_idf: hermetic Bazel rules for ESP-IDF firmware.
+
+The C/C++ toolchains come from bazel_cc_hermetic; this module adds the ESP-IDF rules.
+"""
+
+module(
+    name = "bazel_esp_idf",
+    version = "0.0.0",
+)
+
+# The root module's own test drives tests/run_examples.sh (the shared example runner).
+bazel_dep(name = "rules_shell", version = "0.10.0")
