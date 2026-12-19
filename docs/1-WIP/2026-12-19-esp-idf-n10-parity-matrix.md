@@ -1,0 +1,267 @@
+# Changeset: `idf.py` parity check, 3-host CI matrix and hermeticity checks
+
+**Date**: 2026-12-19
+**Status**: 🚧 In Progress
+**Type**: Infra
+**Behaviour**: preserves
+**Complexity**: 4 — more than one platform (CI on Linux x86_64, Linux arm64 and macOS arm64) and a new CI workflow in a foreign container (`espressif/idf:v6.1.1`); no rule code
+
+## Workflow
+
+- [wf 1] ⏳ `/plan-ft-dev` Plan — changeset with a V3 `## Verification` and its before-state · changeset + discovery (commit 1); the before-state lands in commit 2
+  - [x] Record initial discovery
+  - [x] Cross-check docs/todo/ and docs/code-issues/
+  - [x] Create/update PRD documentation — None — Infra, no user-visible behaviour delta
+  - [x] Create changeset
+  - [x] State A, State B, Delta
+  - [x] Milestones and Testing Plan
+  - [ ] Verification rung chosen — V3, and the before-output recorded
+  - [x] Rows and their TODOs written
+- [wf 2] ⬜ `/green #glm` Implement — the recorded command produces the planned after-state ·
+  - [ ] Re-record the before-output on the rebased base (n1–n9 green) before any change — `## Verification` **Before**
+  - [ ] `.github/workflows/ci.yml` — `root` and `example` jobs run on a matrix `ubuntu-latest`, `ubuntu-24.04-arm`, `macos-latest`; Bazelisk pinned by sha256 per runner OS/arch; repo-cache key includes the runner
+  - [ ] `.github/workflows/ci.yml` — the Linux x86_64 `example (hello_esp32)` job uploads the source-path artifacts (`hello_esp32_src` `.elf`, app `.bin`, `bootloader.bin`, `partition-table.bin`) as a workflow artifact for parity
+  - [ ] `.github/workflows/parity.yml` — a job in container `espressif/idf:v6.1.1`: `idf.py -C examples/hello_esp32 build` with the same `sdkconfig.defaults` plus `CONFIG_APP_REPRODUCIBLE_BUILD=y` and `CONFIG_IDF_TARGET="esp32"`, then `scripts/compare_parity.sh` against the Bazel artifacts; ready PRs, `main`, `workflow_dispatch`
+  - [ ] `scripts/compare_parity.sh` — POSIX; per `.bin` prints both sha256 and `identical` / `differs`; when any differs, compares ELF section sizes and the global symbol set and prints the report; exit 0 only when every `.bin` is identical or the fallback shows equal section sizes and symbols
+  - [ ] Hermeticity job (Linux x86_64): builds every example with `--repo_env=BAZEL_DO_NOT_DETECT_CPP_TOOLCHAIN=1`, runs `strings` on every produced `.elf` / `.bin` and fails on a host path (`/home/`, `/Users/`, `/usr/include`, the sandbox root); runs `tests/source_build_stripped_path.sh` (n3, Review Focus 3) and `tests/source_build_rebuild_scope.sh` (n3, Review Focus 4)
+  - [ ] `.github/workflows/forcebuild.yml` — add `parity.yml` to the dispatch list
+  - [ ] Acceptance: `tests/compare_parity_test.sh` passes
+  - [ ] Acceptance: `ci.yml` green on all 3 runners for the root and every example (`#forcebuild` while draft)
+  - [ ] Acceptance: `parity.yml` green; its log records each `.bin`'s two sha256 (and the fallback report with the reason if any differs)
+  - [ ] Acceptance: the hermeticity job green
+- [wf 3] ⬜ `/pr-wrap #glm` Wrap — validate, clean up, verification, docs, then open the PR ready ·
+  - [ ] Verification executed — result recorded
+  - [ ] `docs/architecture.md` — apply the `### Architecture Update` (CI section)
+  - [ ] `README.md` — supported hosts line (Linux x86_64, Linux arm64, macOS arm64); the parity claim as measured (identical, or the fallback and its reason)
+  - [ ] `docs/changesets/2026-12-19-esp-idf-n10-parity-matrix.md` — write the history entry
+  - [ ] (optional) `/validate-changes` risk pass — run if Implement changed files outside `## Affected Files and Docs`
+
+## Initial Discovery
+
+Full codebase exploration that grounded this plan:
+[initial-discovery.md](./2026-12-19-esp-idf-n10-parity-matrix-initial-discovery.md).
+
+State A below is distilled from that file. Do not duplicate grep traces or file dumps here.
+
+## Prerequisites
+
+### Deferred TODOs
+
+*(Scanned `docs/todo/`: empty at planning. n2 may add a TODO for the `bazel_cc_hermetic` repin
+if H1 is still open when n2 wraps; the Implement row checks `docs/todo/` again on its rebased base.)*
+
+### Code Issues
+
+*(Scanned `docs/code-issues/`: empty.)*
+
+## Affected Files and Docs
+
+- **CI**: `.github/workflows/ci.yml` (matrix, artifact upload, hermeticity job),
+  `.github/workflows/parity.yml` (new), `.github/workflows/forcebuild.yml` (dispatch list)
+- **Scripts**: `scripts/compare_parity.sh` (new)
+- **Tests**: `tests/compare_parity_test.sh` (new, with fixtures under `tests/testdata/parity/`)
+- **Docs** (at wrap): `docs/architecture.md`, `README.md`, `docs/changesets/2026-12-19-esp-idf-n10-parity-matrix.md`
+
+## Related Feature Documentation
+
+- Design: [2026-12-19-bazel-esp-idf-design.md](../superpowers/specs/2026-12-19-bazel-esp-idf-design.md) §9 (G11, G12)
+- Plan: [2026-12-19-bazel-esp-idf-plan.md](../superpowers/plans/2026-12-19-bazel-esp-idf-plan.md) node E10
+- No PRD: Infra, no user-visible behaviour delta.
+
+## Summary
+
+Run CI on the three supported hosts, add a job that builds the same project with `idf.py` in
+Espressif's v6.1.1 container and compares its outputs with the Bazel outputs, and add a job that
+proves the builds embed no host path and do not need host tools. No build output changes.
+
+## Background
+
+The design promises three host platforms (G11) and PR checks that prove real ESP-IDF (G12): QEMU
+boot, source build, build-only chips, `idf.py` parity and hermeticity (§9). Until this node, CI is
+Linux x86_64 only (n1), and nothing compares the Bazel source path with `idf.py`. This node
+measures; it does not change what any rule produces.
+
+## Scope
+
+- **CI**: 3-host matrix for the root and every example; parity workflow; hermeticity job
+- **Scripts**: `scripts/compare_parity.sh` with its test
+- **Testing**: `tests/compare_parity_test.sh`; every CI job green
+- **Docs**: `docs/architecture.md` CI section, `README.md` hosts line
+
+## Technical Changes
+
+### State A (Current — what the predecessors deliver by this node's Implement row)
+
+- n1: `ci.yml` with `root`, `discover`, `example` jobs on `ubuntu-latest` only; `forcebuild.yml`
+  dispatching `ci.yml`.
+- n2–n9: every example workspace (`hello_esp32`, `hello_esp32c3`, `toolchains`, `components`,
+  `zigbee_ed_esp32c6`, `zigbee_zc_esp32h2`, …), locks for all 3 hosts (n2), QEMU built from source
+  on Linux x86_64 and macOS arm64 (n4 spike), `CONFIG_APP_REPRODUCIBLE_BUILD=y` forced (n3), and
+  the RF3/RF4 scripts `tests/source_build_stripped_path.sh`, `tests/source_build_rebuild_scope.sh` (n3).
+- No parity workflow, no `compare_parity.sh`, no arm64 or macOS runner.
+
+### State B (Target)
+
+- `ci.yml` runs `root (build + test)` and `example (<name>)` on `ubuntu-latest`,
+  `ubuntu-24.04-arm` and `macos-latest`.
+- `parity.yml` builds `examples/hello_esp32` with `idf.py` in `espressif/idf:v6.1.1` and runs
+  `scripts/compare_parity.sh` against the Bazel artifacts from the Linux x86_64 job. Goal:
+  byte-identical `partition-table.bin`, `bootloader.bin` and app `.bin`. If not identical, the
+  script compares ELF section sizes and the global symbol set, and the changeset records the reason.
+- A hermeticity job on Linux x86_64: no host path in any output; the PATH-stripped build (RF3) and
+  the rebuild-scope check (RF4) pass.
+- `forcebuild.yml` dispatches `ci.yml` and `parity.yml`.
+
+### Delta (What's Changing)
+
+#### `.github/workflows/ci.yml`
+- `strategy.matrix.os` on `root` and `example`; artifact upload; new `hermeticity` job.
+
+#### `.github/workflows/parity.yml` (new)
+- Container job, `needs` the uploaded artifact (same workflow run, or downloads it from the CI run
+  of the same SHA — the Implement row picks the simpler one that works on a PR).
+
+#### `scripts/compare_parity.sh`, `tests/compare_parity_test.sh` (new)
+- The comparison and its fixture test.
+
+#### `.github/workflows/forcebuild.yml`
+- `for wf in ci.yml parity.yml; do`.
+
+### Architecture Update
+
+- **Doc:** `docs/architecture.md` — section "CI"
+- **Update:** CI runs the root and each example on Linux x86_64, Linux arm64 and macOS arm64; a
+  parity job compares the source path with `idf.py` in `espressif/idf:v6.1.1`; a hermeticity job
+  checks outputs for host paths and builds with a stripped `PATH`.
+
+## Verification
+
+**Method:** V3 — deterministic commands whose before- and after-output are recorded here; plus V1
+for the new comparison script (`tests/compare_parity_test.sh`, fail→pass).
+**Command:**
+1. `grep -n 'runs-on\|matrix\|container' .github/workflows/*.yml` — the hosts and containers CI uses.
+2. `gh pr checks <this PR>` after a `#forcebuild` comment — every `ci.yml` job on 3 runners, `parity.yml`, the hermeticity job.
+3. The `parity.yml` log: for each of `partition-table.bin`, `bootloader.bin`, the app `.bin`, both sha256 and `identical` / `differs`; when any differs, the section-size and global-symbol report and the recorded reason.
+4. `sh tests/compare_parity_test.sh`.
+**Before:** *(recorded in commit 2)* — the output of command 1 on this branch at planning time,
+"no parity job", and command 4 failing (no `scripts/compare_parity.sh`). The Implement row
+re-records command 1 on its rebased base once n1–n9 are green, because at planning time the
+predecessors' CI files are still plans.
+**After:** command 1 lists the 3 runners and the `espressif/idf:v6.1.1` container; command 2 is
+all green; command 3 shows identical sha256 for all three `.bin`s, or an equal fallback report with
+its reason recorded here; command 4 passes.
+
+**Why this is the right rung.** Nothing in a build output changes, so there is no behaviour to
+test with a fail→pass test; the CI configuration can only be proven by running it (V3). The one
+new piece of logic, `compare_parity.sh`, gets a V1 fixture test.
+
+## Testing Plan
+
+### Testing Strategy
+
+**The PR's tests**: `sh tests/compare_parity_test.sh` locally. Everything else is CI: the PR's
+checks on all 3 runners after `#forcebuild`.
+
+**Primary test approach:** run the workflows; a fixture test for the comparison script.
+
+### Testing Options Analysis
+
+#### Option 1: CI runs plus a fixture test for the script (chosen)
+**Test level**: CI jobs + a shell test
+**Scope**: matrix coverage, parity result, hermeticity; the script on identical and on differing
+fixture files.
+**Assertions**:
+- identical fixtures → exit 0, output lists each file as `identical` with one sha256
+- differing `.bin` fixtures with equal ELF section sizes and symbols → fallback report, exit 0, reason line
+- differing section sizes → exit 1, the differing section named
+
+#### Option 2: A Bazel test that runs `idf.py`
+**Trade-offs**: `idf.py` needs the Espressif container and host Python; a Bazel test may not use
+either. Rejected.
+
+### Testing Principles Applied
+
+- The parity side outside Bazel is the reference (`idf.py`), not the system under test, so it may
+  use the container's own tools.
+- The Bazel side runs with `--repo_env=BAZEL_DO_NOT_DETECT_CPP_TOOLCHAIN=1`, as everywhere.
+
+## Acceptance Tests
+
+- **Script test**: `tests/compare_parity_test.sh` — identical, differing-but-equal-structure and
+  differing-structure fixtures
+- **CI**: `ci.yml` `root (build + test)` and every `example (<name>)` on `ubuntu-latest`,
+  `ubuntu-24.04-arm`, `macos-latest`
+- **CI**: `parity.yml` green with the recorded sha256 lines
+- **CI**: the hermeticity job green
+
+## Technical Debt & Production Readiness
+
+- arm64 and macOS runners cost more minutes; drafts still skip build checks (`#forcebuild` only).
+- Parity covers `hello_esp32` only; other source-path examples are not compared.
+
+## Decisions & Trade-offs
+
+- **Byte-identical is the goal, the fallback is documented, not silent.** If paths or the
+  container environment make identical bytes impossible, the reason is written here at Implement
+  time with the measured difference.
+- **Parity on Linux x86_64 only**: the Espressif container is an x86_64/arm64 Linux image; one
+  host is enough to compare the build, and the other hosts are covered by the matrix.
+- **The hermeticity job reuses n3's RF3/RF4 scripts** rather than writing new ones.
+
+## Inherited Dependencies — do not implement here
+
+| Symbol / module | Owned by | State during this PR's implement | What this PR does |
+|---|---|---|---|
+| `ci.yml`, `forcebuild.yml`, `tests/run_examples.sh` | n1 | green | extends the workflows |
+| host toolchains and the 3 locks | n2 | green | runs them on the 3 runners |
+| source path, `CONFIG_APP_REPRODUCIBLE_BUILD=y`, `tests/source_build_stripped_path.sh`, `tests/source_build_rebuild_scope.sh` | n3 | green | calls them from CI |
+| QEMU from source on 3 hosts | n4 | green | runs the boot tests on every runner |
+| every example workspace | n3–n9 | green | runs them on every runner |
+
+**Greenable independently?** no — needs n1…n9 green first (the matrix runs every example; parity
+needs n3's source path).
+
+## Stack Context
+
+**Stack**: bazel_esp_idf · slug **`#esp-idf`** — this PR is **10 of 10** · #pending
+**Branch**: `pr-10-esp-idf` · **Base**: `pr-9-esp-idf`
+**Successor**: none — top of stack. This PR's own GitHub URL is recorded here after submit.
+**Kind**: infra · behaviour-preserves — the `Type` from the header
+**Workflow**: preset `infra` · planned by `/plan-ft-dev` · pass-2 = the V3 before-output + the compare_parity gap test — the rows themselves are this changeset's `## Workflow`
+
+Why the boundary falls here: everything that measures the finished rules across hosts and against
+`idf.py`, and nothing that changes what any build produces.
+
+### Owned API surface
+
+- `.github/workflows/parity.yml`, the matrix and hermeticity job in `ci.yml`, the dispatch list in `forcebuild.yml`
+- `scripts/compare_parity.sh`, `tests/compare_parity_test.sh`
+
+### Green wave
+
+**Wave:** 8 of 8
+**Node:** n10
+**Concurrent with:** none — this node is alone in its wave
+**Blocks:** nothing
+
+Real dependency edges, as opposed to the branch line:
+
+    n1 → n2    n2 → n3, n6    n3 → n4, n5, n6    n4 → n6, n7    n6 → n7, n8    n8 → n9    n1…n9 → n10
+
+### Greenable independently?
+
+**no — blocked by n1…n9** (`pr-1-esp-idf` … `pr-9-esp-idf`): the matrix runs every example and
+parity compares n3's source-path output. A job still red for that reason is blocked-on-n<j>, not a
+failure.
+
+### Trunk-merge safety
+
+**When this PR merges alone:** the root build and every example keep working
+(`bazel build //...`, `tests/run_examples.sh <example>` for each); only CI configuration and one
+script change. A runner that cannot build an example is a finding to fix in this PR before it
+merges, never a reason to drop the runner silently.
+
+## References
+
+- Design: [2026-12-19-bazel-esp-idf-design.md](../superpowers/specs/2026-12-19-bazel-esp-idf-design.md)
+- Plan: [2026-12-19-bazel-esp-idf-plan.md](../superpowers/plans/2026-12-19-bazel-esp-idf-plan.md)
