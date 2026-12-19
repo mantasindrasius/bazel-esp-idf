@@ -26,7 +26,7 @@
   - [x] `.github/workflows/ci.yml` — Linux x86_64 (`ubuntu-latest`): `root` job (`bazel build //...`, `bazel test //... --test_output=errors`), `discover` job (one entry per `examples/*/MODULE.bazel`), `example` matrix job (`tests/run_examples.sh <example>`); drafts skip, like `bazel_cc_hermetic`; Bazelisk pinned by sha256; no `extension-errors` job
   - [x] `.github/workflows/forcebuild.yml` — `#forcebuild` on a draft dispatches `ci.yml` on the head branch and reports `forcebuild / CI` as a commit status
   - [x] Acceptance: `tests/run_examples.sh esp_idf_legacy` — `app_elf_machine_test`, `app_symbols_test`, `app_entry_test` pass in `test //...` and `test -c opt //...`
-  - [ ] Acceptance: `ci.yml` green on this PR (`#forcebuild` comment while draft): `root (build + test)`, `discover examples`, `example (esp_idf_legacy)`
+  - [x] Acceptance: `ci.yml` green on this PR (`#forcebuild` comment while draft): `root (build + test)`, `discover examples`, `example (esp_idf_legacy)` — all success on run [50504526829](https://github.com/mantasindrasius/bazel-esp-idf/actions/runs/50504526829) (`workflow_dispatch` on the head branch @ `36e4401`). The `#forcebuild` comment was posted, but `forcebuild.yml` could not fire: an `issue_comment` workflow only triggers from the version on `main`, which this PR introduces — dispatched by hand instead; see `docs/deferred-answers/2026-12-19-forcebuild-yml-cannot-fire-before-main.md`
 - [wf 3] ⬜ `/pr-wrap #glm` Wrap — validate, clean up, verification, docs, then open the PR ready ·
   - [ ] Verification executed — result recorded
   - [ ] `docs/architecture.md` — create it: the repo layout (root module, `examples/` as separate workspaces run by `tests/run_examples.sh`, CI jobs) per `### Architecture Update`
@@ -248,6 +248,7 @@ node changes. Rejected.
 | Record | Kind | Question | Asker's pick | Supervisor | Decision | Built on it |
 |---|---|---|---|---|---|---|
 | `docs/deferred-answers/2026-12-19-esp-idf-root-skeleton-before-n1-green.md` | Technical | Who creates the root module the stack's red steps compile against, before n1 is green? | a) n1's commit 2 carries the root skeleton | — | a) | `MODULE.bazel`, `.bazelversion`, `.bazelrc`, `.bazelignore` (commit 2); every red step of n2–n9 |
+| `docs/deferred-answers/2026-12-19-forcebuild-yml-cannot-fire-before-main.md` | Technical | How is the `ci.yml`-green acceptance proven when `forcebuild.yml` cannot fire until it lands on `main`? | a) manual `workflow_dispatch` on the head branch — the same event forcebuild.yml sends | — | a) | run [50504526829](https://github.com/mantasindrasius/bazel-esp-idf/actions/runs/50504526829) — the `[wf 2]` CI acceptance |
 
 ## Stack Context
 
