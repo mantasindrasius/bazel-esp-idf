@@ -19,7 +19,7 @@
   - [x] Run acceptance tests (verify they fail)
   - [x] TDD Red — write failing unit/integration tests
   - [x] Tests committed with the changeset
-- [wf 3] ⏳ 2026-12-19 `/green #glm` Green — implement until every red test passes ·
+- [wf 3] ✅ 2026-12-19 `/green #glm` Green — implement until every red test passes · 6/6 green @ `644559a` — `//esp_idf/tests:libs_build_test` and the 4 `hello_esp32_pre` tests; root `bazel --nohome_rc build //...` and `test //...` pass; `tests/run_examples.sh hello_esp32` passes in all three modes (10 tests)
   - [x] Milestone 1: `esp_idf/private/libs_build.bzl` — pure function `libs_build_content(chip, flags)` that turns the package's `flags/includes`, `flags/defines`, `flags/c_flags`, `flags/cpp_flags`, `flags/ld_flags`, `flags/ld_scripts`, `flags/ld_libs` into the BUILD content (targets `:idf`, `:ld_scripts`, `:bootloader_bin`, `:sdkconfig`, and the chip copts); `//esp_idf/tests:libs_build_test` passes
   - [x] Milestone 2: `esp_idf/private/libs_repo.bzl` — repo rule `esp_idf_libs_repo(chip, urls, sha256, strip_prefix)`: downloads the package, reads `flags/*`, writes `BUILD.bazel` from `libs.BUILD.tpl` + `libs_build_content`; no hand-written BUILD file
   - [x] Milestone 3: `esp_idf/extensions.bzl` — repos `esp_idf_libs_esp32`, `esp_idf_libs_esp32c3`, `esp_idf_libs_esp32c6`, `esp_idf_libs_esp32h2` from arduino-esp32 release **4.0.0** `<chip>-libs-4.0.0.zip`, each pinned with `sha256` (esp32 `2dd19392…d927` per the moved deferred answer, esp32c6 `de6dea2c783ef4518f7592a5e171ab09195642f1e21782ba71544baf8fb6a37a` — computed from the spike download; esp32c3 and esp32h2 computed here)
