@@ -1,4 +1,4 @@
-load("@bazel_esp_idf//esp_idf:defs.bzl", "esp_idf_firmware")
+load("@bazel_esp_idf//esp_idf:defs.bzl", "esp_idf_firmware", "esp_idf_qemu_test")
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
 
 CC_CHECKS = "@bazel_cc_hermetic//tests/checks"
@@ -82,4 +82,15 @@ sh_test(
     srcs = [CHECKS + ":no_build_paths.sh"],
     args = ["$(rootpath :hello_esp32_src.elf)"],
     data = [":hello_esp32_src.elf"],
+)
+
+# Boots the source-path firmware in Espressif QEMU (machine esp32).
+esp_idf_qemu_test(
+    name = "boot_test",
+    expect = [
+        "ESP-IDF v6.1.1 2nd stage bootloader",
+        "Calling app_main()",
+        "Hello from bazel_esp_idf",
+    ],
+    firmware = ":hello_esp32_src",
 )

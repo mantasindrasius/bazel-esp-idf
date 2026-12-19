@@ -255,10 +255,34 @@ tools.ninja(
     mode = "binary",
     version = "1.12.1",
 )
-tools.make(mode = "noop")
+
+# make builds libgpg-error and libgcrypt, which the Espressif QEMU fork's
+# esp32 machine needs and which ship no meson build.
+tools.make(
+    mode = "source",
+    version = "4.4.1",
+)
 tools.m4(mode = "noop")
 tools.pkgconfig(mode = "noop")
 
 # The ESP-IDF source of the source path.
 esp_idf = use_extension("//esp_idf:extensions.bzl", "esp_idf")
-use_repo(esp_idf, "esp_idf_src")
+use_repo(
+    esp_idf,
+    "esp_idf_src",
+    "qemu_dtc_src",
+    "qemu_glib_src",
+    "qemu_gvdb_src",
+    "qemu_keycodemapdb_src",
+    "qemu_libffi_src",
+    "qemu_libgcrypt_src",
+    "qemu_libgpgerror_src",
+    "qemu_libintl_src",
+    "qemu_pcre2_src",
+    "qemu_pixman_src",
+    "qemu_pkgconf_src",
+    "qemu_softfloat_src",
+    "qemu_src",
+    "qemu_testfloat_src",
+    "qemu_zlib_src",
+)

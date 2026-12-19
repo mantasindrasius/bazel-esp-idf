@@ -1,8 +1,11 @@
 """Public rules of bazel_esp_idf."""
 
 load("//esp_idf/private:project.bzl", "esp_idf_project_tree")
+load("//esp_idf/private:qemu_test.bzl", _esp_idf_qemu_test = "esp_idf_qemu_test")
 load("//esp_idf/private:source_build.bzl", "esp_idf_firmware_info", "esp_idf_source_build", "sdkconfig_target_check")
 load("//esp_idf/private:toolchain_bundle.bzl", "esp_idf_toolchain_bundle")
+
+esp_idf_qemu_test = _esp_idf_qemu_test
 
 def esp_idf_firmware(name, chip, srcs, sdkconfig = None, visibility = None, tags = None):
     """ESP-IDF firmware for `chip`, built from `srcs` (the "main" component).

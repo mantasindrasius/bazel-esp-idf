@@ -85,8 +85,19 @@ idf_root(
     for chip in CHIPS
 ]
 
+# The QEMU runner as a generated output: $(rootpath) expansions of
+# esp_idf_qemu_test resolve generated files of this module to their runfiles
+# path in every consumer; a source file would stay main-repo-relative.
+genrule(
+    name = "qemu_runner_src",
+    srcs = ["qemu_runner.py"],
+    outs = ["qemu_runner_copy.py"],
+    cmd = "cp $< $@",
+)
+
 exports_files([
     "flash_args.py",
+    "qemu_runner.py",
     "sdkconfig_target_check.sh",
 ])
 
@@ -120,5 +131,25 @@ sh_test(
         "testdata/flash_args.expected.json",
         "testdata/flasher_args.json",
         ":idf_python",
+    ],
+)
+
+# The QEMU runner against a fake emulator: ordered expects, timeout, UART log on failure.
+sh_test(
+    name = "qemu_runner_test",
+    srcs = ["qemu_runner_test.sh"],
+    args = [
+        "$(rootpath :idf_python)",
+        "$(rootpath qemu_runner.py)",
+        "$(rootpath testdata/fake_qemu.sh)",
+        "$(rootpath testdata/uart_hello.txt)",
+        "$(rootpath //esp_idf/tests:testdata/fake.bin)",
+    ],
+    data = [
+        "qemu_runner.py",
+        "testdata/fake_qemu.sh",
+        "testdata/uart_hello.txt",
+        ":idf_python",
+        "//esp_idf/tests:testdata/fake.bin",
     ],
 )

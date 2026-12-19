@@ -1,0 +1,4 @@
+ESP-ROM:esp32-20160606
+ESP-IDF v6.1.1 2nd stage bootloader
+I (31) main_task: Calling app_main()
+I (32) hello: Hello from bazel_esp_idf

@@ -26,10 +26,14 @@ The module declares, in its own `MODULE.bazel`:
 - the pinned **CMake 4.0.7 and ninja 1.12.1** of the source-path build (via `rules_foreign_cc`); and
 - the **`esp_idf_firmware` rule**, which runs ESP-IDF v6.1.1's own CMake build of your sources and
   produces the app `.bin`, the ELF, the bootloader, the partition table and the flash offsets —
-  no host git, Python, cmake, ninja or compiler.
+  no host git, Python, cmake, ninja or compiler; and
+- the **`esp_idf_qemu_test` rule**, which boots a firmware in Espressif's QEMU — built from source
+  with hermetic dependencies, no host library — and passes when the expected UART lines appear in
+  order.
 
 Feature docs: [`docs/features/toolchains.md`](docs/features/toolchains.md),
-[`docs/features/firmware.md`](docs/features/firmware.md).
+[`docs/features/firmware.md`](docs/features/firmware.md),
+[`docs/features/qemu-tests.md`](docs/features/qemu-tests.md).
 
 ## Consumer setup
 
@@ -93,8 +97,27 @@ esp_idf_firmware(
 # :hello_esp32_src.elf      the application ELF
 ```
 
+And prove it boots, with a QEMU boot test:
+
+```python
+# BUILD.bazel
+load("@bazel_esp_idf//esp_idf:defs.bzl", "esp_idf_qemu_test")
+
+esp_idf_qemu_test(
+    name = "boot_test",
+    expect = [                       # UART lines, in order
+        "ESP-IDF v6.1.1 2nd stage bootloader",
+        "Calling app_main()",
+        "Hello from bazel_esp_idf",
+    ],
+    firmware = ":hello_esp32_src",   # any esp_idf_firmware target
+)
+```
+
 The working consumer is [`examples/toolchains`](examples/toolchains/): a plain-C `cc_binary` (no
-IDF) linked for each of the four chip platforms, checked through ELF-machine tests.
+IDF) linked for each of the four chip platforms, checked through ELF-machine tests. The working
+firmware example is [`examples/hello_esp32`](examples/hello_esp32/): an `esp_idf_firmware` build
+with its byte-level checks and a `boot_test` that boots the image in QEMU.
 
 ## Examples
 

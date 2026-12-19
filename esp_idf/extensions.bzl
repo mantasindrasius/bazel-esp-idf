@@ -1,4 +1,5 @@
-"""The esp_idf module extension: the ESP-IDF v6.1.1 source of the source path.
+"""The esp_idf module extension: the ESP-IDF v6.1.1 source of the source path,
+and the pinned sources of the QEMU build.
 
 The extension creates one repository, `esp_idf_src`, with the pinned ESP-IDF
 v6.1.1 release archive. `@esp_idf_src//:all` is the source tree the firmware
@@ -7,7 +8,13 @@ development (`.git`, `docs`, `examples`, `**/test_apps`), which no firmware
 build reads. `@esp_idf_src//:IDF_ROOT` anchors the root of the tree (the
 source-path rules derive `IDF_PATH` from it) and `@esp_idf_src//:gen_esp32part`
 is IDF's own partition table tool, run through `//esp_idf/private:idf_python`.
+
+It also creates the pinned source repositories of the hermetic QEMU build
+(`@qemu_src`, `@qemu_glib_src`, ... — see esp_idf/qemu/sources.bzl for the
+pins and esp_idf/qemu/build.bzl for the build).
 """
+
+load("//esp_idf/qemu:sources.bzl", "qemu_sources")
 
 _IDF_URL = "https://github.com/espressif/esp-idf/releases/download/v6.1.1/esp-idf-v6.1.1.zip"
 _IDF_SHA256 = "07572e75dd4ea96aea493af1614f3314ea90c5e205259b485d2c809e8d45986d"
@@ -41,7 +48,7 @@ filegroup(
 )
 
 # A file at the root of the IDF tree: the anchor the source-path rules use to
-# derive IDF_PATH (a Label, never a hardcoded external/ path).
+# derive IDF_PATH (a Label, never a hardcoded `external/<repo>` path).
 exports_files(["IDF_ROOT"])
 """
 
@@ -66,9 +73,10 @@ esp_idf_src = repository_rule(
 
 def _esp_idf_impl(module_ctx):
     esp_idf_src(name = "esp_idf_src")
+    qemu_sources(module_ctx)
     return module_ctx.extension_metadata(reproducible = True)
 
 esp_idf = module_extension(
     implementation = _esp_idf_impl,
-    doc = "Creates esp_idf_src, the ESP-IDF v6.1.1 source tree (@esp_idf_src//:all).",
+    doc = "Creates esp_idf_src, the ESP-IDF v6.1.1 source tree (@esp_idf_src//:all), and the QEMU build's pinned sources.",
 )
