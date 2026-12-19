@@ -59,6 +59,39 @@ jobs:
           uv --version
           esp_idf/python/update_locks.sh --check
 
+  # Review Focus 3 and 4 of the source path: a Bazel test cannot strip its own host PATH or
+  # observe its own action cache, so these run as CI scripts on the source-path example.
+  source-build:
+    name: source build (stripped path + rebuild scope)
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Bazelisk
+        run: |
+          if ! command -v bazel >/dev/null 2>&1; then
+            curl -fsSL -o /tmp/bazelisk \
+              https://github.com/bazelbuild/bazelisk/releases/download/v1.31.0/bazelisk-linux-amd64
+            echo "37c6c243a5a0d2cb6a16a74012c108c47ae9eb5c0455251881e66e7f393a4ce1  /tmp/bazelisk" | sha256sum -c -
+            install -m 0755 /tmp/bazelisk /usr/local/bin/bazel
+          fi
+          bazel --version
+
+      - name: Cache the Bazel repository cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/bazel/_bazel_runner/cache/repos
+          key: bazel-repos-${{ runner.os }}-source-build-${{ hashFiles('MODULE.bazel.lock', 'examples/hello_esp32/MODULE.bazel.lock') }}
+          restore-keys: |
+            bazel-repos-${{ runner.os }}-source-build-
+
+      - name: The build needs no host tools (stripped PATH)
+        run: tests/source_build_stripped_path.sh
+
+      - name: An unrelated edit does not rerun the CMake action (rebuild scope)
+        run: tests/source_build_rebuild_scope.sh
+
   discover:
     name: discover examples
     if: github.event_name != 'pull_request' || github.event.pull_request.draft == false

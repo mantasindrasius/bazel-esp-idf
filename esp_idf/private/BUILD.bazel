@@ -1,5 +1,8 @@
 load("@rules_python//python:defs.bzl", "py_binary")
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
+load("//esp_idf:chips.bzl", "CHIPS")
+load(":source_build.bzl", "idf_root", "path_shim")
+load(":toolchain_bundle.bzl", "esp_idf_toolchain_bundle")
 
 package(default_visibility = ["//visibility:public"])
 
@@ -54,11 +57,33 @@ sh_test(
 )
 
 # ESP-IDF's partition table tool (gen_esp32part.py), run through idf_python.
-# TODO(pr-3): implement — the file from @esp_idf_src.
-filegroup(
+alias(
     name = "gen_esp32part",
-    srcs = ["gen_esp32part_stub.py"],
+    actual = "@esp_idf_src//:gen_esp32part",
 )
+
+# The toolchains of the chips, and the PATH shims of the source-path build: one per chip, created
+# here so the firmware macro can hand them to its build action through labels that are valid both
+# in this module's own workspace and in a consumer.
+idf_root(
+    name = "esp_idf_src_root",
+)
+
+[
+    esp_idf_toolchain_bundle(
+        name = "toolchain_bundle_" + chip,
+        chip = chip,
+    )
+    for chip in CHIPS
+]
+
+[
+    path_shim(
+        name = "source_path_shim_" + chip,
+        bundle = ":toolchain_bundle_" + chip,
+    )
+    for chip in CHIPS
+]
 
 exports_files([
     "flash_args.py",
