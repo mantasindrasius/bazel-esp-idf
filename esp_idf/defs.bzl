@@ -1,5 +1,6 @@
 """Public rules of bazel_esp_idf."""
 
+load("//esp_idf/private:flash.bzl", "esp_idf_flash", "esp_idf_monitor")
 load("//esp_idf/private:project.bzl", "esp_idf_project_tree")
 load("//esp_idf/private:qemu_test.bzl", _esp_idf_qemu_test = "esp_idf_qemu_test")
 load("//esp_idf/private:source_build.bzl", "esp_idf_firmware_info", "esp_idf_source_build", "sdkconfig_target_check")
@@ -12,7 +13,8 @@ def esp_idf_firmware(name, chip, srcs, sdkconfig = None, visibility = None, tags
 
     With `sdkconfig` (a project sdkconfig defaults file) the firmware takes the source path: ESP-IDF
     v6.1.1's own CMake build. Generates `:<name>` (EspIdfFirmwareInfo; DefaultInfo = the .bin
-    files) and `:<name>.elf`.
+    files), `:<name>.elf`, and the `bazel run` targets `:<name>.flash` and
+    `:<name>.monitor`.
     """
     if sdkconfig == None:
         fail("esp_idf_firmware: 'sdkconfig' is required: the source path builds ESP-IDF from a " +
@@ -54,6 +56,19 @@ def esp_idf_firmware(name, chip, srcs, sdkconfig = None, visibility = None, tags
         name = name + ".elf",
         srcs = [":" + name],
         output_group = "elf",
+        visibility = visibility,
+        tags = tags,
+    )
+    esp_idf_flash(
+        name = name + ".flash",
+        firmware = ":" + name,
+        visibility = visibility,
+        tags = tags,
+    )
+    esp_idf_monitor(
+        name = name + ".monitor",
+        firmware = ":" + name,
+        toolchain_bundle = ":" + bundle,
         visibility = visibility,
         tags = tags,
     )

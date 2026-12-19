@@ -96,7 +96,9 @@ genrule(
 )
 
 exports_files([
+    "flash.sh.tpl",
     "flash_args.py",
+    "monitor.sh.tpl",
     "qemu_runner.py",
     "sdkconfig_target_check.sh",
 ])

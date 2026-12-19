@@ -94,3 +94,16 @@ esp_idf_qemu_test(
     ],
     firmware = ":hello_esp32_src",
 )
+
+# The macro's :hello_esp32_src.flash names the firmware's own files.
+sh_test(
+    name = "hello_esp32_src_flash_dry_run_test",
+    srcs = [CHECKS + ":flash_dry_run.sh"],
+    args = [
+        "$(rootpath :hello_esp32_src.flash)",
+        "hello_esp32_src.bootloader.bin",
+        "hello_esp32_src.partition-table.bin",
+        "hello_esp32_src.bin",
+    ],
+    data = [":hello_esp32_src.flash"],
+)

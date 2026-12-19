@@ -29,11 +29,22 @@ The module declares, in its own `MODULE.bazel`:
   no host git, Python, cmake, ninja or compiler; and
 - the **`esp_idf_qemu_test` rule**, which boots a firmware in Espressif's QEMU — built from source
   with hermetic dependencies, no host library — and passes when the expected UART lines appear in
-  order.
+  order; and
+- the **`bazel run` flash and monitor targets** every `esp_idf_firmware` gets: `<name>.flash`
+  writes the firmware to a board with the hermetic esptool, `<name>.monitor` opens the serial
+  monitor with the hermetic esp-idf-monitor — both through `//esp_idf/private:idf_python`, no host
+  Python or tool installed.
+
+```sh
+bazel run //:app.flash -- -p /dev/ttyUSB0     # write the firmware to the board
+bazel run //:app.flash -- --dry-run           # print the esptool command, run nothing
+bazel run //:app.monitor -- -p /dev/ttyUSB0   # open the serial monitor
+```
 
 Feature docs: [`docs/features/toolchains.md`](docs/features/toolchains.md),
 [`docs/features/firmware.md`](docs/features/firmware.md),
-[`docs/features/qemu-tests.md`](docs/features/qemu-tests.md).
+[`docs/features/qemu-tests.md`](docs/features/qemu-tests.md),
+[`docs/features/flash-and-monitor.md`](docs/features/flash-and-monitor.md).
 
 ## Consumer setup
 
