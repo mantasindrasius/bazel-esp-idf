@@ -316,7 +316,7 @@ launcher's 3 call forms; lock integrity offline.
 ## Stack Context
 
 **Stack**: bazel_esp_idf · slug **`#esp-idf`** — this PR is **2 of 10** · [#2](https://github.com/mantasindrasius/bazel-esp-idf/pull/2)
-**Branch**: `pr-2-esp-idf` · **Base**: `pr-1-esp-idf`
+**Branch**: `pr-2-esp-idf` · **Base**: `origin/main` (pr-1-esp-idf merged as #1; GitHub retargeted this PR to main and the branch was rebased onto main's merge commit `c17318f`)
 **Successor**: `pr-3-esp-idf`. This PR's own GitHub URL is recorded here after submit.
 **Kind**: feature · behaviour-adds — the `Type` from the header
 **Workflow**: preset `feature` · planned by `/plan-red` · pass-2 = stubs for the owned surface + failing tests — the rows themselves are this changeset's `## Workflow`
