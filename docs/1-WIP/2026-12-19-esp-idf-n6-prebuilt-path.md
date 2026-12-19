@@ -20,26 +20,26 @@
   - [x] TDD Red — write failing unit/integration tests
   - [x] Tests committed with the changeset
 - [wf 3] ⏳ 2026-12-19 `/green #glm` Green — implement until every red test passes ·
-  - [ ] Milestone 1: `esp_idf/private/libs_build.bzl` — pure function `libs_build_content(chip, flags)` that turns the package's `flags/includes`, `flags/defines`, `flags/c_flags`, `flags/cpp_flags`, `flags/ld_flags`, `flags/ld_scripts`, `flags/ld_libs` into the BUILD content (targets `:idf`, `:ld_scripts`, `:bootloader_bin`, `:sdkconfig`, and the chip copts); `//esp_idf/tests:libs_build_test` passes
-  - [ ] Milestone 2: `esp_idf/private/libs_repo.bzl` — repo rule `esp_idf_libs_repo(chip, urls, sha256, strip_prefix)`: downloads the package, reads `flags/*`, writes `BUILD.bazel` from `libs.BUILD.tpl` + `libs_build_content`; no hand-written BUILD file
-  - [ ] Milestone 3: `esp_idf/extensions.bzl` — repos `esp_idf_libs_esp32`, `esp_idf_libs_esp32c3`, `esp_idf_libs_esp32c6`, `esp_idf_libs_esp32h2` from arduino-esp32 release **4.0.0** `<chip>-libs-4.0.0.zip`, each pinned with `sha256` (esp32 `2dd19392…d927` per the moved deferred answer, esp32c6 `de6dea2c783ef4518f7592a5e171ab09195642f1e21782ba71544baf8fb6a37a` — computed from the spike download; esp32c3 and esp32h2 computed here)
-  - [ ] Milestone 4: the bootloader for the prebuilt path — **fact-corrected in Green:** all four
+  - [x] Milestone 1: `esp_idf/private/libs_build.bzl` — pure function `libs_build_content(chip, flags)` that turns the package's `flags/includes`, `flags/defines`, `flags/c_flags`, `flags/cpp_flags`, `flags/ld_flags`, `flags/ld_scripts`, `flags/ld_libs` into the BUILD content (targets `:idf`, `:ld_scripts`, `:bootloader_bin`, `:sdkconfig`, and the chip copts); `//esp_idf/tests:libs_build_test` passes
+  - [x] Milestone 2: `esp_idf/private/libs_repo.bzl` — repo rule `esp_idf_libs_repo(chip, urls, sha256, strip_prefix)`: downloads the package, reads `flags/*`, writes `BUILD.bazel` from `libs.BUILD.tpl` + `libs_build_content`; no hand-written BUILD file
+  - [x] Milestone 3: `esp_idf/extensions.bzl` — repos `esp_idf_libs_esp32`, `esp_idf_libs_esp32c3`, `esp_idf_libs_esp32c6`, `esp_idf_libs_esp32h2` from arduino-esp32 release **4.0.0** `<chip>-libs-4.0.0.zip`, each pinned with `sha256` (esp32 `2dd19392…d927` per the moved deferred answer, esp32c6 `de6dea2c783ef4518f7592a5e171ab09195642f1e21782ba71544baf8fb6a37a` — computed from the spike download; esp32c3 and esp32h2 computed here)
+  - [x] Milestone 4: the bootloader for the prebuilt path — **fact-corrected in Green:** all four
     4.0.0 packages ship `bin/bootloader_<mode>_<freq>.elf` (the red step verified only a partial
     extraction of esp32c6); take the ELF the package's `sdkconfig` selects (mode/frequency) and
-    convert it with the chip toolchain's objcopy — deferred answer
+    turn it into its image with `esptool elf2image` — deferred answer
     `docs/deferred-answers/2026-12-19-esp-idf-prebuilt-bootloader-shipped.md`, pick a), which
     supersedes the source-build pick of
     `docs/deferred-answers/2026-12-19-esp-idf-prebuilt-bootloader-source.md`
-  - [ ] Milestone 5: `esp_idf/private/prebuilt_build.bzl` — `esp_idf_prebuilt_build(name, chip, srcs, libs)`: `cc_binary` linked against `@esp_idf_libs_<chip>//:idf` with `additional_linker_inputs = :ld_scripts`, through `platform_binary` to `//esp_idf/platforms:<chip>`; `gen_esp32part` (IDF's default single-app table) and `esptool elf2image` actions through `idf_python`; returns `EspIdfFirmwareInfo` with `flash_args` from `CHIPS[chip].bootloader_offset`, `0x8000`, `0x10000`
-  - [ ] Milestone 6: `esp_idf/defs.bzl` — the macro's no-`sdkconfig` branch calls `esp_idf_prebuilt_build` (it replaces n3's "prebuilt path is not available yet" analysis error)
-  - [ ] Milestone 7: `examples/hello_esp32` — `:hello_esp32_pre` from the same `main/hello.c` (IDF 6 log API: `ESP_LOGI` → `esp_log`)
-  - [ ] Milestone 8: delete `examples/esp_idf_legacy/` (its history stays in git) **and** `git rm docs/deferred-answers/2026-11-28-esp-idf-generation-idf5-vs-idf6.md` in the same commit — superseded: the code the answer was built into is gone; the commit message says so
-  - [ ] Acceptance: `//esp_idf/tests:libs_build_test` passes
-  - [ ] Acceptance: `examples/hello_esp32` `//:hello_esp32_pre_elf_machine_test` passes
-  - [ ] Acceptance: `examples/hello_esp32` `//:hello_esp32_pre_image_test` passes
-  - [ ] Acceptance: `examples/hello_esp32` `//:hello_esp32_pre_symbols_test` passes
-  - [ ] Acceptance: `examples/hello_esp32` `//:boot_test_pre` passes
-  - [ ] Acceptance: `tests/run_examples.sh hello_esp32` passes (the source-path tests of n3 and n4 stay green beside the new ones)
+  - [x] Milestone 5: `esp_idf/private/prebuilt_build.bzl` — `esp_idf_prebuilt_build(name, chip, srcs, libs)`: `cc_binary` linked against `@esp_idf_libs_<chip>//:idf` with `additional_linker_inputs = :ld_scripts`, through `platform_binary` to `//esp_idf/platforms:<chip>`; `gen_esp32part` (IDF's default single-app table) and `esptool elf2image` actions through `idf_python`; returns `EspIdfFirmwareInfo` with `flash_args` from `CHIPS[chip].bootloader_offset`, `0x8000`, `0x10000`
+  - [x] Milestone 6: `esp_idf/defs.bzl` — the macro's no-`sdkconfig` branch calls `esp_idf_prebuilt_build` (it replaces n3's "prebuilt path is not available yet" analysis error)
+  - [x] Milestone 7: `examples/hello_esp32` — `:hello_esp32_pre` from the same `main/hello.c` (IDF 6 log API: `ESP_LOGI` → `esp_log`)
+  - [x] Milestone 8: delete `examples/esp_idf_legacy/` (its history stays in git) **and** `git rm docs/deferred-answers/2026-11-28-esp-idf-generation-idf5-vs-idf6.md` in the same commit — superseded: the code the answer was built into is gone; the commit message says so
+  - [x] Acceptance: `//esp_idf/tests:libs_build_test` passes
+  - [x] Acceptance: `examples/hello_esp32` `//:hello_esp32_pre_elf_machine_test` passes
+  - [x] Acceptance: `examples/hello_esp32` `//:hello_esp32_pre_image_test` passes
+  - [x] Acceptance: `examples/hello_esp32` `//:hello_esp32_pre_symbols_test` passes
+  - [x] Acceptance: `examples/hello_esp32` `//:boot_test_pre` passes
+  - [x] Acceptance: `tests/run_examples.sh hello_esp32` passes (the source-path tests of n3 and n4 stay green beside the new ones)
 - [wf 4] ⬜ `/pr-wrap #glm` Wrap — validate, clean up, verification, docs, then open the PR ready ·
   - [ ] Verification executed — result recorded
   - [ ] `docs/features/firmware.md` — prebuilt path section from the PRD (when it applies, what it links, what it cannot do: no managed components, the bootloader source)
@@ -72,7 +72,7 @@ the 562-line hand-written `examples/esp_idf_legacy/idf.BUILD` with a generated B
 
 | Record | Verdict | Disposition | Outcome |
 |---|---|---|---|
-| `docs/deferred-answers/2026-11-28-esp-idf-generation-idf5-vs-idf6.md` | ℹ Answered — superseded here | The record picked the IDF-5 3.3.13 pair for the old example. This node deletes `examples/esp_idf_legacy` (the code the answer was built into) and moves the example to IDF 6.1.1, as the approved design §11.2 says. Superseded is the one deletion that needs no answer: `git rm` the record in the Green commit that deletes the example (Milestone 8) | *(filled by `/green`)* |
+| `docs/deferred-answers/2026-11-28-esp-idf-generation-idf5-vs-idf6.md` | ℹ Answered — superseded here | The record picked the IDF-5 3.3.13 pair for the old example. This node deletes `examples/esp_idf_legacy` (the code the answer was built into) and moves the example to IDF 6.1.1, as the approved design §11.2 says. Superseded is the one deletion that needs no answer: `git rm` the record in the Green commit that deletes the example (Milestone 8) | ✅ **Resolved** — `examples/esp_idf_legacy/` and the record deleted in the Green commit (Milestone 8); `hello_esp32_pre` boots the IDF 6.1.1 prebuilt libs in QEMU |
 
 ## Affected Files and Docs
 
@@ -82,7 +82,9 @@ the 562-line hand-written `examples/esp_idf_legacy/idf.BUILD` with a generated B
   - `esp_idf/private/prebuilt_build.bzl` (new) — `esp_idf_prebuilt_build`
   - `esp_idf/extensions.bzl` — four `esp_idf_libs_<chip>` repos
   - `esp_idf/defs.bzl` — the macro's no-`sdkconfig` branch
-  - `MODULE.bazel` — `use_repo(esp_idf, "esp_idf_libs_esp32", …)`
+  - `MODULE.bazel` — `use_repo(esp_idf, "esp_idf_libs_esp32", …)`; `bazel_dep(name = "rules_cc")`
+    (design §10 names it; Bazel 9 removed the native cc rules, and the prebuilt path's macro and
+    the generated libs BUILD files load `cc_binary`/`cc_import` from `@rules_cc`)
 - **Tests**: `esp_idf/private/BUILD.bazel` — `libs_build_test`; `esp_idf/private/libs_build_test.bzl`,
   `esp_idf/private/testdata/flags/*` (fixture flags)
 - **Examples**: `examples/hello_esp32/BUILD.bazel` — `:hello_esp32_pre` and its 4 tests;
@@ -150,7 +152,9 @@ When this node's Green runs (n2, n3, n4 green):
 - Repos `@esp_idf_libs_<chip>` for esp32, esp32c3, esp32c6, esp32h2, each pinned with `sha256`,
   with a BUILD file generated from the package's `flags/*`.
 - `examples/hello_esp32` builds `:hello_esp32_src` and `:hello_esp32_pre` from one `main/hello.c`;
-  both boot in QEMU with the same expected lines.
+  both boot in QEMU. The shipped packages compile INFO logs out (their sdkconfig levels are 1),
+  so the prebuilt path's UART shows the app's ERROR-level line only — see
+  `docs/deferred-answers/2026-12-19-esp-idf-prebuilt-uart-log-level.md`.
 - `examples/esp_idf_legacy` and its deferred answer are gone.
 
 ### Delta (What's Changing)
@@ -235,8 +239,8 @@ format; symbols of the IDF 6 API; QEMU boot.
 - `hello_esp32_pre_elf_machine_test`: e_machine 94;
 - `hello_esp32_pre_image_test`: `esp_image.sh <app_bin> esp32`;
 - `hello_esp32_pre_symbols_test`: `app_main`, `call_start_cpu0`, `esp_log` defined;
-- `boot_test_pre`: UART shows `ESP-IDF v6.1.1 2nd stage bootloader`, `Calling app_main()`,
-  `Hello from bazel_esp_idf` in order.
+- `boot_test_pre`: UART shows `Hello from bazel_esp_idf` (the shipped bootloader banner and
+  startup logs are compiled out; see the UART deferred answer).
 **Implementation location**: `esp_idf/private/BUILD.bazel`, `examples/hello_esp32/BUILD.bazel`
 
 #### Option 2: A test per chip for the prebuilt path here
@@ -254,7 +258,8 @@ on esp32 and the generator on fixtures. The other chips' repos are pinned here a
 - **Example**: `examples/hello_esp32` `//:hello_esp32_pre_elf_machine_test` — e_machine 94
 - **Example**: `examples/hello_esp32` `//:hello_esp32_pre_image_test` — a valid esp32 app image
 - **Example**: `examples/hello_esp32` `//:hello_esp32_pre_symbols_test` — `app_main`, `call_start_cpu0`, `esp_log`
-- **Example**: `examples/hello_esp32` `//:boot_test_pre` — boots in QEMU with the same expected lines as n4's `boot_test`
+- **Example**: `examples/hello_esp32` `//:boot_test_pre` — boots in QEMU and prints the app's line
+  (the shipped bootloader and libs compile INFO logs out — UART deferred answer)
 
 ## Technical Debt & Production Readiness
 
@@ -310,7 +315,8 @@ on esp32 and the generator on fixtures. The other chips' repos are pinned here a
 | Record | Kind | Question | Asker's pick | Supervisor | Decision | Built on it |
 |---|---|---|---|---|---|---|
 | `docs/deferred-answers/2026-12-19-esp-idf-prebuilt-bootloader-source.md` | Technical | Where does the prebuilt path get its bootloader, now that the libs packages ship none? | a) build IDF's bootloader subproject from `@esp_idf_src` | — | a) | Milestone 4; `TODO(pr-6)` in `esp_idf/private/prebuilt_build.bzl` |
-| `docs/deferred-answers/2026-12-19-esp-idf-prebuilt-bootloader-shipped.md` | Technical | Green re-verified the premise: all four 4.0.0 packages **do** ship `bin/bootloader_<mode>_<freq>.elf` — use them instead of building from `@esp_idf_src`? | a) use the shipped bootloader, objcopy ELF → bin | — | a) — supersedes the record above for the bootloader source | Milestone 4 |
+| `docs/deferred-answers/2026-12-19-esp-idf-prebuilt-bootloader-shipped.md` | Technical | Green re-verified the premise: all four 4.0.0 packages **do** ship `bin/bootloader_<mode>_<freq>.elf` — use them instead of building from `@esp_idf_src`? | a) use the shipped bootloader, as its esptool image | — | a) — supersedes the record above for the bootloader source | Milestone 4 |
+| `docs/deferred-answers/2026-12-19-esp-idf-prebuilt-uart-log-level.md` | Product | The shipped packages compile out INFO logs (sdkconfig levels 1) — the red step's three expected UART lines are unreachable; what does `boot_test_pre` expect and what does `hello.c` log? | a) `hello.c` logs at ERROR; `boot_test_pre` expects the app's own line | — | a) | Milestone 7; `boot_test_pre` in `examples/hello_esp32/BUILD.bazel` |
 
 ## Stack Context
 

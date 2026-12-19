@@ -17,8 +17,6 @@ def esp_idf_firmware(name, chip, srcs, sdkconfig = None, visibility = None, tags
     arduino-esp32 4.0.0 `<chip>-libs` package. Generates `:<name>` (EspIdfFirmwareInfo; DefaultInfo = the .bin
     files), `:<name>.elf`, and the `bazel run` targets `:<name>.flash` and
     `:<name>.monitor`.
-
-    TODO(pr-6): the prebuilt branch (no `sdkconfig`) is a stub.
     """
     if sdkconfig == None:
         esp_idf_prebuilt_build(name = name, chip = chip, srcs = srcs, visibility = visibility, tags = tags)

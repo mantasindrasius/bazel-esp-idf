@@ -33,7 +33,7 @@ esp32c6. The mode, frequency and size to select come from the package's own `sdk
 
 | | Option | Consequence |
 |---|---|---|
-| a) **(picked)** | Take `bin/bootloader_<mode>_<freq>.elf` from the package — the same pinned archive — and convert it to `bootloader.bin` with the chip toolchain's `objcopy -O binary` (IDF's own recipe) in a normal rule | No new archive, no build machinery, and the bootloader bytes are exactly what the package's lib-builder produced from the same sdkconfig. The mode/frequency selection follows the package's `sdkconfig`, the same signal that picks the `qio_qspi` variant |
+| a) **(picked)** | Take `bin/bootloader_<mode>_<freq>.elf` from the package — the same pinned archive — and turn it into `bootloader.bin` with `esptool elf2image` (the same image step as the app) | No new archive, no build machinery, and the bootloader bytes come from the same pinned artifact as the libraries. The mode/frequency selection follows the package's `sdkconfig`, the same signal that picks the `qio_qspi` variant |
 | b) | Keep the recorded pick: build `@esp_idf_src`'s bootloader subproject with the source-path CMake machinery and the package's `sdkconfig` | One cached CMake action per chip and a new project-tree rule — machinery whose only purpose was to replace a file the packages ship. Its output would be an equivalent bootloader built from the same IDF source and sdkconfig |
 
 **Asker's pick:** a) — the premise of the earlier answer is void, and the shipped ELF is the
@@ -44,8 +44,13 @@ under the wrong premise; this record supersedes it for the bootloader source.
 ## What was built on it
 
 - Green Milestone 4: the `:bootloader_elf` target of each `@esp_idf_libs_<chip>` repo points at
-  the selected `bin/bootloader_<mode>_<freq>.elf`; `esp_idf/private/prebuilt_build.bzl` converts
-  it to `bootloader_bin` with the chip toolchain's objcopy.
+  the selected `bin/bootloader_<mode>_<freq>.elf`; `esp_idf/private/prebuilt_build.bzl` turns it
+  into `bootloader_bin` with `esptool elf2image`, the same image step as the app. (The first cut
+  of this record said `objcopy -O binary`, IDF's recipe for the bootloaders *its own builds*
+  produce; the shipped ELF is IRAM-resident — its program headers carry no flash LMAs — so a raw
+  objcopy spans the RAM addresses and produces a 594 KB file that overlaps the partition table.
+  `esptool elf2image` of the same ELF produces the 0xE9 image format the ROM loader and QEMU
+  expect, the format the source path's IDF-built `bootloader.bin` has too.)
 - The repos also select the `qio_qspi` variant (`libspi_flash.a`, `include/sdkconfig.h`) and the
   esptool `elf2image` flash mode/frequency/size from the same `sdkconfig` lines.
 

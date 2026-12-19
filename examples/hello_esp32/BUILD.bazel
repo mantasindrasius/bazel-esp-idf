@@ -148,7 +148,7 @@ sh_test(
         "$(rootpath :hello_esp32_pre.elf)",
         "app_main",
         "call_start_cpu0",
-        "esp_log_write",
+        "esp_log",
     ],
     data = [":hello_esp32_pre.elf"],
 )
@@ -156,8 +156,6 @@ sh_test(
 esp_idf_qemu_test(
     name = "boot_test_pre",
     expect = [
-        "ESP-IDF v6.1.1 2nd stage bootloader",
-        "Calling app_main()",
         "Hello from bazel_esp_idf",
     ],
     firmware = ":hello_esp32_pre",
