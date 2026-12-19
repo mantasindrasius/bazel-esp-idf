@@ -78,7 +78,7 @@ filegroup(
 
 esp_idf_firmware(
     name = "managed_without_sdkconfig",
-    srcs = [],
+    srcs = ["testdata/fake_app_main.c"],
     chip = "esp32",
     managed_components = [":fake_managed_component"],
     tags = ["manual"],

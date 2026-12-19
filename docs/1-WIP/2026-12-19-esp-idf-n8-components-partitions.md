@@ -305,7 +305,7 @@ prebuilt rule that holds the RF5 check).
 ## Stack Context
 
 **Stack**: bazel_esp_idf · slug **`#esp-idf`** — this PR is **8 of 10** · [#9](https://github.com/mantasindrasius/bazel-esp-idf/pull/9)
-**Branch**: `pr-8-esp-idf` · **Base**: `pr-7-esp-idf`
+**Branch**: `pr-8-esp-idf` · **Base**: `pr-7-esp-idf` (nominally) · **actual base during green**: `pr-6-esp-idf` — by supervisor decision (2026-12-19): this branch's own commits were rebased onto the current `origin/pr-6-esp-idf` (c3ac965) and force-pushed with lease; the branch sits on pr-6-esp-idf until the end-of-stack cascade restores the pr-7-esp-idf order. n7 (esp32c3) is being implemented in parallel on pr-7 and is NOT a dependency of this node — its changes are deliberately not in this branch's base.
 **Successor**: `pr-9-esp-idf`. This PR's own GitHub URL is recorded here after submit.
 **Kind**: feature · behaviour-adds — the `Type` from the header
 **Workflow**: preset `feature` · planned by `/plan-red` · pass-2 = stubs for the owned surface + failing tests — the rows themselves are this changeset's `## Workflow`
