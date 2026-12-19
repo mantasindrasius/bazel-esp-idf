@@ -8,17 +8,17 @@
 
 ## Workflow
 
-- [wf 1] ✅ 2026-12-19 `/plan-red` Plan — PRD, changeset, initial discovery · PRD + this file — commit 1
+- [wf 1] ✅ 2026-12-19 `/plan-red` Plan — PRD, changeset, initial discovery · PRD + this file @ `db2b7e6`
   - [x] Record initial discovery
   - [x] Cross-check docs/todo/ and docs/code-issues/
   - [x] Create/update PRD documentation
   - [x] Create changeset
-- [wf 2] ⬜ `/plan-red` Red — acceptance and failing tests, committed ·
-  - [ ] Build and baseline healthy (Step 7)
-  - [ ] Create failing acceptance tests
-  - [ ] Run acceptance tests (verify they fail)
-  - [ ] TDD Red — write failing unit/integration tests
-  - [ ] Tests committed with the changeset
+- [wf 2] ✅ 2026-12-19 `/plan-red` Red — acceptance and failing tests, committed · 8 failing: 4 in examples/zigbee_ed_esp32c6, 4 in examples/zigbee_zc_esp32h2 (stop at analysis on n8's empty hub) — commit 2
+  - [x] Build and baseline healthy (Step 7)
+  - [x] Create failing acceptance tests
+  - [x] Run acceptance tests (verify they fail)
+  - [x] TDD Red — write failing unit/integration tests
+  - [x] Tests committed with the changeset
 - [wf 3] ⬜ `/green #glm` Green — implement until every red test passes ·
   - [ ] `examples/zigbee_ed_esp32c6/`: a Zigbee end device (the IDF/esp-zigbee light-bulb example, ported) on the **prebuilt** path, `chip = "esp32c6"`, no `sdkconfig` — the Zigbee stack comes from `esp32c6-libs-4.0.0` (`CONFIG_ZB_ENABLED=y`, `CONFIG_ZB_ZED=y`, the `esp-zigbee` libs)
   - [ ] `examples/zigbee_zc_esp32h2/`: a Zigbee coordinator on the **source** path, `chip = "esp32h2"`, `sdkconfig.defaults` with `CONFIG_ZB_ENABLED=y` and `CONFIG_ZB_ZCZR=y`; managed `espressif/esp-zigbee-lib` and `espressif/esp-zboss-lib` pinned in `dependencies.lock` (written with `bazel run @bazel_esp_idf//esp_idf:update_components`)
@@ -136,8 +136,16 @@ with the Zigbee libraries from the component registry.
 
 **Method:** V1, fail→pass — build-only acceptance tests in the two example workspaces.
 **Command:** `tests/run_examples.sh zigbee_ed_esp32c6 zigbee_zc_esp32h2`
-**Before:** *(recorded in commit 2)* — all 8 tests fail: the example firmwares build through
-predecessor stubs and produce no real ELF or image.
+**Before:** recorded 2026-12-19, commit 2. n9 adds two example workspaces and no rule code; its
+tests fail through the predecessors' stubs (n3, n4, n6, n8). The root module is unchanged.
+- `cd examples/zigbee_ed_esp32c6 && bazel test //... --keep_going --test_output=errors` → `Executed 4 out of 4 tests: 4 fail locally.`
+  - `zigbee_ed_esp32c6_elf_machine_test`, `_symbols_test` — `not an ELF file: ./zigbee_ed_esp32c6.elf` (n6 stub)
+  - `zigbee_ed_esp32c6_image_test` — `offset 0 is past the end of ./zigbee_ed_esp32c6.bin (0 bytes)` (n6 stub)
+  - `zigbee_ed_esp32c6_qemu_unsupported_test` — `Expected failure of target_under_test, but found success` (n4 stub)
+- `cd examples/zigbee_zc_esp32h2 && bazel test //... --keep_going` → no test is built:
+  `no such package '@@bazel_esp_idf++esp_idf+idf_components//espressif__esp-zigbee-lib'` (and
+  `…//espressif__esp-zboss-lib`) — the n8 hub is an empty placeholder, so the 4 coordinator tests
+  stop at analysis.
 **After:** all 8 tests pass in `test //...` and `test -c opt //...`.
 
 V1 boot (QEMU) is not reachable: Espressif QEMU has no esp32c6 or esp32h2 machine. The analysis
@@ -193,6 +201,15 @@ proves nothing new. The value here is the real firmware. Rejected.
 
 ## Decisions & Trade-offs
 
+- **Red step (pass 2), decided without review:** the coordinator pins `espressif/esp-zigbee-lib`
+  2.1.1 and `espressif/esp-zboss-lib` 1.6.9 (the newest non-yanked versions in the component
+  registry on 2026-12-19, with their registry `component_hash`); the lock has no `manifest_hash`
+  until Green regenerates it with `bazel run //esp_idf:update_components`. Both sources are minimal
+  (`esp_zb_init`, `esp_zb_start`, `esp_zb_stack_main_loop`, a signal handler that logs); Green may
+  grow the end device into the light-bulb port. Each workspace has its own skylib analysis test
+  (`tests/analysis_test.bzl`, `bazel_skylib` already in the graph) and `tests/elf_symbols.sh`. The
+  coordinator uses a custom `partitions.csv` with the `zb_storage` and `zb_fct` partitions the
+  Zigbee stack needs.
 - **ED on the prebuilt path, ZC on the source path.** The libs package fixes the Zigbee role to
   ZED (`CONFIG_ZB_ZED=y`); a coordinator needs its own `sdkconfig`. Each path gets one real SDK
   user.
@@ -215,7 +232,7 @@ proves nothing new. The value here is the real firmware. Rejected.
 
 ## Stack Context
 
-**Stack**: bazel_esp_idf · slug **`#esp-idf`** — this PR is **9 of 10** · #pending
+**Stack**: bazel_esp_idf · slug **`#esp-idf`** — this PR is **9 of 10** · [#10](https://github.com/mantasindrasius/bazel-esp-idf/pull/10)
 **Branch**: `pr-9-esp-idf` · **Base**: `pr-8-esp-idf`
 **Successor**: `pr-10-esp-idf`. This PR's own GitHub URL is recorded here after submit.
 **Kind**: feature · behaviour-adds — the `Type` from the header

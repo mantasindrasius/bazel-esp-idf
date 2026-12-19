@@ -1,0 +1,5 @@
+## IDF Component Manager manifest of the Zigbee coordinator.
+dependencies:
+  espressif/esp-zigbee-lib: "==2.1.1"
+  espressif/esp-zboss-lib: "==1.6.9"
+  idf: ">=6.1"

@@ -1,0 +1,71 @@
+load("@bazel_esp_idf//esp_idf:defs.bzl", "esp_idf_firmware", "esp_idf_qemu_test")
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
+load("//tests:analysis_test.bzl", "qemu_unsupported_test")
+
+CC_CHECKS = "@bazel_cc_hermetic//tests/checks"
+
+CHECKS = "@bazel_esp_idf//tests/checks"
+
+# The source path, with the Zigbee stack as managed components.
+esp_idf_firmware(
+    name = "zigbee_zc_esp32h2",
+    srcs = ["main/zigbee_zc.c"],
+    chip = "esp32h2",
+    managed_components = [
+        "@idf_components//espressif__esp-zboss-lib",
+        "@idf_components//espressif__esp-zigbee-lib",
+    ],
+    partitions = "partitions.csv",
+    sdkconfig = "sdkconfig.defaults",
+)
+
+filegroup(
+    name = "zigbee_zc_esp32h2_app_bin",
+    srcs = [":zigbee_zc_esp32h2"],
+    output_group = "app_bin",
+)
+
+sh_test(
+    name = "zigbee_zc_esp32h2_elf_machine_test",
+    srcs = [CC_CHECKS + ":elf_machine.sh"],
+    args = [
+        "$(rootpath :zigbee_zc_esp32h2.elf)",
+        "243",
+    ],
+    data = [":zigbee_zc_esp32h2.elf"],
+)
+
+sh_test(
+    name = "zigbee_zc_esp32h2_image_test",
+    srcs = [CHECKS + ":esp_image.sh"],
+    args = [
+        "$(rootpath :zigbee_zc_esp32h2_app_bin)",
+        "esp32h2",
+    ],
+    data = [":zigbee_zc_esp32h2_app_bin"],
+)
+
+sh_test(
+    name = "zigbee_zc_esp32h2_symbols_test",
+    srcs = ["//tests:elf_symbols.sh"],
+    args = [
+        "$(rootpath :zigbee_zc_esp32h2.elf)",
+        "app_main",
+        "esp_zb_init",
+    ],
+    data = [":zigbee_zc_esp32h2.elf"],
+)
+
+# QEMU has no esp32h2 machine: the build-only chips are checked by the tests above.
+esp_idf_qemu_test(
+    name = "zigbee_zc_esp32h2_qemu",
+    expect = ["never"],
+    firmware = ":zigbee_zc_esp32h2",
+    tags = ["manual"],
+)
+
+qemu_unsupported_test(
+    name = "zigbee_zc_esp32h2_qemu_unsupported_test",
+    chip = "esp32h2",
+    target_under_test = ":zigbee_zc_esp32h2_qemu",
+)

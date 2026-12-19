@@ -1,0 +1,20 @@
+module(name = "example_zigbee_ed_esp32c6")
+
+bazel_dep(name = "bazel_esp_idf", version = "0.0.0")
+local_path_override(
+    module_name = "bazel_esp_idf",
+    path = "../..",
+)
+
+# An override takes effect in the root module only, so the example pins bazel_cc_hermetic itself.
+bazel_dep(name = "bazel_cc_hermetic", version = "0.0.0")
+git_override(
+    module_name = "bazel_cc_hermetic",
+    commit = "c924475afcb979da43e3e6b8d22b34b04a2882f9",
+    remote = "https://github.com/mantasindrasius/bazel-cc-hermetic.git",
+)
+
+bazel_dep(name = "rules_shell", version = "0.10.0")
+
+# The analysis test of the unsupported QEMU machine. Already in the module graph through bazel_cc_hermetic.
+bazel_dep(name = "bazel_skylib", version = "1.9.2")
