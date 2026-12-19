@@ -39,7 +39,7 @@
   - [x] Acceptance: `tests/source_build_stripped_path.sh` passes locally and in CI
   - [x] Acceptance: `tests/source_build_rebuild_scope.sh` passes locally and in CI
 - [wf 4] ⬜ `/pr-wrap #glm` Wrap — validate, clean up, verification, docs, then open the PR ready ·
-  - [ ] Verification executed — result recorded
+  - [x] Verification executed — result recorded
   - [ ] `docs/features/firmware.md` — create it from the PRD: `esp_idf_firmware` with `sdkconfig`, its outputs, `EspIdfFirmwareInfo`
   - [ ] `docs/architecture.md` — apply the `### Architecture Update`
   - [ ] `README.md` — a minimal `esp_idf_firmware` example
@@ -295,6 +295,16 @@ re-run scope.
   Bazel build that produced the file (`/execroot/`, `/sandbox/`, `linux-sandbox`, `bazel-out`,
   `/tmp/bazel`), which shipped blobs do not contain. The build's host-independence is still proven
   by `tests/source_build_stripped_path.sh` (identical `.bin` sha256 with `PATH=/usr/bin:/bin`).
+
+  **Supervisor review (2026-12-19): refined** — the reason is accepted (IDF's prebuilt blobs carry
+  Espressif's own `/Users/…` and `/home/…` paths), but the new pattern no longer caught this
+  machine's Bazel output base, which is where external repositories (`esp_idf_src`, the gcc
+  archives, the Python interpreter) live: `~/.cache/bazel/_bazel_<user>/…` on Linux and
+  `/private/var/tmp/_bazel_<user>/…` on macOS — neither path contains `execroot`, `sandbox` or
+  `bazel-out` when a tool resolves symlinks or a repository rule writes an absolute path. Fixed in
+  this wrap: `_bazel_` joined the pattern in `tests/checks/no_build_paths.sh` (the existing
+  markers kept, the header comment now names the output base). The tests that use the check still
+  pass — the built ELF carries no `_bazel_` path, so there is no leak to prefix-map.
 - **`partition_table.sh` keeps gen_esp32part's streams apart.** The tool reports its progress
   ("Parsing binary partition input...") on stderr; the red script merged `2>&1` and counted those
   lines as entries (5 instead of 3). The table itself is the default single-app one the plan
