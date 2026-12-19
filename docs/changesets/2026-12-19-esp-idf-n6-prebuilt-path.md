@@ -2,6 +2,9 @@
 
 **Date:** 2026-12-19
 **Type:** Feature
+**Branch note:** after the stack-order restore (PRs #4 and #5 merged into `main`), this branch sits
+on `pr-5-esp-idf` (`9a56a4b`); it was rebased onto it from the temporary `pr-4-esp-idf` base.
+
 **Files:** `MODULE.bazel`, `esp_idf/defs.bzl`, `esp_idf/extensions.bzl`, `esp_idf/private/libs_build.bzl`,
 `esp_idf/private/libs_repo.bzl`, `esp_idf/private/libs.BUILD.tpl`, `esp_idf/private/libs_settings.bzl`,
 `esp_idf/private/prebuilt_build.bzl`, `esp_idf/tests/`, `examples/hello_esp32/`,
