@@ -71,13 +71,14 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Install Bazelisk
+        # Always, never `if ! command -v bazel`: the runner preinstalls a Node-based Bazelisk
+        # (#!/usr/bin/env node), which the stripped-PATH build cannot exec — the pinned Go binary
+        # runs with PATH=/usr/bin:/bin and nothing else.
         run: |
-          if ! command -v bazel >/dev/null 2>&1; then
-            curl -fsSL -o /tmp/bazelisk \
-              https://github.com/bazelbuild/bazelisk/releases/download/v1.31.0/bazelisk-linux-amd64
-            echo "37c6c243a5a0d2cb6a16a74012c108c47ae9eb5c0455251881e66e7f393a4ce1  /tmp/bazelisk" | sha256sum -c -
-            install -m 0755 /tmp/bazelisk /usr/local/bin/bazel
-          fi
+          curl -fsSL -o /tmp/bazelisk \
+            https://github.com/bazelbuild/bazelisk/releases/download/v1.31.0/bazelisk-linux-amd64
+          echo "37c6c243a5a0d2cb6a16a74012c108c47ae9eb5c0455251881e66e7f393a4ce1  /tmp/bazelisk" | sha256sum -c -
+          install -m 0755 /tmp/bazelisk /usr/local/bin/bazel
           bazel --version
 
       - name: Cache the Bazel repository cache
