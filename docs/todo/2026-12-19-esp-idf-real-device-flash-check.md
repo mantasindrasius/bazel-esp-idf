@@ -1,7 +1,8 @@
 # 2026-12-19 — no check writes a firmware to a real board
 
 **Category:** Future enhancement
-**Source:** `docs/1-WIP/2026-12-19-esp-idf-n5-flash-monitor.md` (PR #6, stack `#esp-idf` node 5/10)
+**Source:** PR #6 (stack `#esp-idf` node 5/10; changeset history
+`docs/changesets/2026-12-19-esp-idf-n5-flash-monitor.md`)
 **Touches:** `esp_idf/private/flash.bzl`, `.github/workflows/`, `examples/hello_esp32/`
 **Consent:** n/a — future enhancement
 **Status:** Open

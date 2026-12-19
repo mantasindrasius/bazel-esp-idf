@@ -16,6 +16,7 @@ esp_idf/
   qemu/                   the hermetic QEMU build: sources.bzl (the pins), build.bzl (the
                           build rules), the machines test
   private/idf_python.py   the hermetic IDF Python launcher (py_binary //esp_idf/private:idf_python)
+  private/flash.bzl       esp_idf_flash and esp_idf_monitor — the `bazel run` flash/monitor targets
   private/qemu_test.bzl   the esp_idf_qemu_test rule (exported from esp_idf/defs.bzl)
   private/qemu_runner.py  the boot-test runner: merge-bin, QEMU boot, ordered UART expects
   python/                 the IDF requirements, one hashed lock per host, update_locks.sh
@@ -126,6 +127,19 @@ to five targets, one per stage of the build:
 parity all consume the provider, never the build's file layout. The IDF source itself comes from
 the `esp_idf` module extension, which creates `@esp_idf_src` from the pinned v6.1.1 release zip
 (sha256 in `esp_idf/extensions.bzl`; `.git`, `docs`, `examples` and `**/test_apps` excluded).
+
+### Flash and monitor
+
+Every `esp_idf_firmware` gets two `bazel run` targets, `<name>.flash` and `<name>.monitor`
+(`esp_idf/private/flash.bzl`, launcher templates `flash.sh.tpl` / `monitor.sh.tpl`). Both are
+executable rules that read only `EspIdfFirmwareInfo` — the chip, the ELF and the ordered
+`flash_args` — and, for the monitor, the chip's `EspIdfToolchainBundleInfo`; they never rebuild or
+inspect the firmware path (prebuilt or source). Their launchers run `idf_python -m esptool` and
+`idf_python -m esp_idf_monitor` from the `idf_pip` lock, with the firmware files and toolchain
+bundle in runfiles — never a host Python. `--dry-run` on the flash launcher prints the esptool
+command line and runs nothing, which is how CI (no serial device) proves the command; extra
+arguments pass through to the tool. Consumer surface:
+[`docs/features/flash-and-monitor.md`](features/flash-and-monitor.md).
 
 ## QEMU
 
