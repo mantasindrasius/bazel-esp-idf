@@ -5,9 +5,14 @@ exports_files(["chips.bzl"])
 
 chips_table_test(name = "chips_test")
 
-# `bazel run //esp_idf:update_components -- <dir>` refreshes <dir>/dependencies.lock.
+# `bazel run //esp_idf:update_components -- <dir>` refreshes <dir>'s project's dependencies.lock.
 sh_binary(
     name = "update_components",
     srcs = ["//esp_idf/private:update_components.sh"],
+    args = ["$(rootpath //esp_idf/private:idf_python)"],
+    data = [
+        "//esp_idf/private:idf_python",
+        "@esp_idf_src//:all",
+    ],
     visibility = ["//visibility:public"],
 )

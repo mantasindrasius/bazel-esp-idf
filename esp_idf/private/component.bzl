@@ -34,7 +34,7 @@ EspIdfComponentInfo = provider(
 def _esp_idf_component_info_impl(ctx):
     return [
         DefaultInfo(files = depset(ctx.files.srcs)),
-        ctx.attr._cc[CcInfo],
+        ctx.attr.cc[CcInfo],
         EspIdfComponentInfo(
             name = ctx.attr.component_name,
             srcs = ctx.files.srcs,
@@ -50,6 +50,7 @@ def _esp_idf_component_info_impl(ctx):
 _esp_idf_component_info = rule(
     implementation = _esp_idf_component_info_impl,
     attrs = {
+        "cc": attr.label(mandatory = True, providers = [CcInfo], doc = "The component's header-only cc_library."),
         "component_name": attr.string(mandatory = True),
         "deps": attr.label_list(providers = [EspIdfComponentInfo]),
         "hdrs": attr.label_list(allow_files = [".h", ".hpp"]),
@@ -57,7 +58,6 @@ _esp_idf_component_info = rule(
         "priv_requires": attr.string_list(),
         "requires": attr.string_list(),
         "srcs": attr.label_list(allow_files = [".c", ".cc", ".cpp", ".S"]),
-        "_cc": attr.label(mandatory = True, providers = [CcInfo]),
     },
     doc = "The provider target of one esp_idf_component; created by the esp_idf_component macro.",
 )
@@ -95,6 +95,7 @@ def esp_idf_component(name, srcs = [], hdrs = [], includes = [], requires = [], 
     )
     _esp_idf_component_info(
         name = name,
+        cc = ":" + cc_name,
         component_name = name,
         srcs = srcs,
         hdrs = hdrs,
@@ -104,5 +105,4 @@ def esp_idf_component(name, srcs = [], hdrs = [], includes = [], requires = [], 
         deps = deps,
         tags = tags,
         visibility = visibility,
-        _cc = ":" + cc_name,
     )
