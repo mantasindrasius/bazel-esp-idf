@@ -19,7 +19,7 @@
   - [x] Run acceptance tests (verify they fail)
   - [x] TDD Red — write failing unit/integration tests
   - [x] Tests committed with the changeset
-- [wf 3] ✅ 2026-12-19 `/green #glm` Green — implement until every red test passes · 4/4 green @ `ce5b351304bc`
+- [wf 3] ✅ 2026-12-19 `/green #glm` Green — implement until every red test passes · 4/4 green @ `d6bb81fa4ff6`
   - [x] If a QEMU dependency (glib, pixman, zlib, libgcrypt) cannot be built hermetically on Linux x86_64 or macOS arm64, halt this row ⛔ for the developer — never host libraries, never the prebuilt Espressif QEMU. *(None halted: every dependency is built from pinned sources; see the spike outcome in `## Decisions & Trade-offs`.)*
   - [x] Milestone 1 (spike): build Espressif QEMU `esp-develop-9.2.2-20260417` with `rules_foreign_cc` on the zig host toolchain, `--target-list=xtensa-softmmu,riscv32-softmmu`, SDL, audio, slirp, gtk, vnc and opengl off; glib, pixman, zlib from pinned sources (meson wraps with hashes, or BCR modules); find out whether the esp32 machine needs libgcrypt and build it if so. Prove it on Linux x86_64 locally and on macOS arm64 through `#forcebuild`. Record the dependency list and where each comes from in `## Decisions & Trade-offs` *(Linux x86_64 proven; the `#forcebuild` proof of macOS arm64 is posted on the PR and tracked under the Wrap row's checks)*
   - [x] Milestone 2: `esp_idf/qemu/` — repos (every archive pinned with sha256) and `//esp_idf/qemu:qemu_system_xtensa`, `//esp_idf/qemu:qemu_system_riscv32`
