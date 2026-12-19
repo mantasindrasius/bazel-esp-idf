@@ -19,27 +19,27 @@
   - [x] Run acceptance tests (verify they fail)
   - [x] TDD Red — write failing unit/integration tests
   - [x] Tests committed with the changeset
-- [wf 3] ⬜ `/green #glm` Green — implement until every red test passes ·
-  - [ ] pin git_override(bazel_cc_hermetic) to H1's PR head commit once H1's Green row is ✅
-  - [ ] Milestone 1: root `MODULE.bazel` — `bazel_dep(bazel_cc_hermetic)` with `git_override` (the H1 pin above); `cc.archive` for xtensa and riscv32 gcc `esp-15.2.0_20251204` on `linux-x86_64`, `linux-aarch64`, `macos-aarch64` (URLs and sha256 from `## Technical Changes`); `cc.compiler` per arch with `env = {"GCC_EXEC_PREFIX": "{archive_root}/lib/gcc/"}`; `cc.target` `esp32`, `esp32c3`, `esp32c6`, `esp32h2` (`freestanding = True`, cpu + `@platforms//os:none`, chip `tool_prefix`); zig 0.17.1 archives × 3 hosts and host targets `linux_x86_64`, `linux_aarch64`, `macos_aarch64`; `register_toolchains` as H1 prescribes for a library module
-  - [ ] Milestone 2: `esp_idf/chips.bzl` `CHIPS` implemented (replaces the `TODO(pr-2)` stub values)
+- [wf 3] ⏳ `/green #glm` Green — implement until every red test passes ·
+  - [x] pin git_override(bazel_cc_hermetic) to H1's PR head commit once H1's Green row is ✅
+  - [x] Milestone 1: root `MODULE.bazel` — `bazel_dep(bazel_cc_hermetic)` with `git_override` (the H1 pin above); `cc.archive` for xtensa and riscv32 gcc `esp-15.2.0_20251204` on `linux-x86_64`, `linux-aarch64`, `macos-aarch64` (URLs and sha256 from `## Technical Changes`); `cc.compiler` per arch with `env = {"GCC_EXEC_PREFIX": "{archive_root}/lib/gcc/"}`; `cc.target` `esp32`, `esp32c3`, `esp32c6`, `esp32h2` (`freestanding = True`, cpu + `@platforms//os:none`, chip `tool_prefix`); zig 0.17.1 archives × 3 hosts and host targets `linux_x86_64`, `linux_aarch64`, `macos_aarch64`; `register_toolchains` as H1 prescribes for a library module
+  - [x] Milestone 2: `esp_idf/chips.bzl` `CHIPS` implemented (replaces the `TODO(pr-2)` stub values)
   - [ ] Milestone 3: `esp_idf/platforms/BUILD.bazel` — the 4 platforms, constraints from `CHIPS`
-  - [ ] Milestone 4: Python — `bazel_dep(rules_python)` 2.5.x, `python.toolchain(python_version = "3.12")`, `pip.parse(hub_name = "idf_pip", …)` once per host lock; `esp_idf/python/requirements.in` (IDF `tools/requirements/requirements.core.txt`), `constraints.txt` (`espidf.constraints.v6.1.txt` without `--` lines), the 3 hashed locks, `update_locks.sh` (`uv pip compile --generate-hashes --only-binary :all: --no-binary esptool` per host; `--check` mode diffs and exits 1 on change)
-  - [ ] Milestone 5: `esp_idf/private/idf_python.py` + `py_binary` `//esp_idf/private:idf_python` (deps: every `idf_pip` requirement) replaces the `sh_binary` stub
-  - [ ] Milestone 6: `rules_foreign_cc` 0.17.0 with `tools.explicit()`, `tools.cmake(mode = "binary", version = "4.0.7")`, `tools.ninja(mode = "binary", version = "1.12.1")`, `tools.make/m4/pkgconfig(mode = "noop")`
+  - [x] Milestone 4: Python — `bazel_dep(rules_python)` 2.5.x, `python.toolchain(python_version = "3.12")`, `pip.parse(hub_name = "idf_pip", …)` once per host lock; `esp_idf/python/requirements.in` (IDF `tools/requirements/requirements.core.txt`), `constraints.txt` (`espidf.constraints.v6.1.txt` without `--` lines), the 3 hashed locks, `update_locks.sh` (`uv pip compile --generate-hashes --only-binary :all: --no-binary esptool` per host; `--check` mode diffs and exits 1 on change)
+  - [x] Milestone 5: `esp_idf/private/idf_python.py` + `py_binary` `//esp_idf/private:idf_python` (deps: every `idf_pip` requirement) replaces the `sh_binary` stub
+  - [x] Milestone 6: `rules_foreign_cc` 0.17.0 with `tools.explicit()`, `tools.cmake(mode = "binary", version = "4.0.7")`, `tools.ninja(mode = "binary", version = "1.12.1")`, `tools.make/m4/pkgconfig(mode = "noop")`
   - [ ] Milestone 7: open question — does `tools.explicit()` in non-root `bazel_esp_idf` reach the consumer? Probe it in `examples/toolchains` (a `cmake` toolchain resolved there must be the binary 4.0.7, not a host-`PATH` cmake). If it does not reach: the consumer `MODULE.bazel` repeats the tags, `README.md` documents them, and a TODO goes under n3's check (n3's source-build rule fails with a message that names the missing tags when it finds the host-`PATH` cmake toolchain). Record the answer in `## Decisions & Trade-offs`
   - [ ] Milestone 8: `examples/toolchains/` resolves the chip toolchains with no `cc` tags of its own
   - [ ] Milestone 9: CI step in `.github/workflows/ci.yml` that runs `esp_idf/python/update_locks.sh --check` (needs `uv` and network — not a Bazel test)
-  - [ ] Acceptance: `//esp_idf:chips_test` passes
-  - [ ] Acceptance: `//esp_idf/private:idf_python_test` passes
-  - [ ] Acceptance: `//esp_idf/python:locks_test` passes
+  - [x] Acceptance: `//esp_idf:chips_test` passes
+  - [x] Acceptance: `//esp_idf/private:idf_python_test` passes
+  - [x] Acceptance: `//esp_idf/python:locks_test` passes
   - [ ] Acceptance: `examples/toolchains` `//:esp32_elf_machine_test` passes
   - [ ] Acceptance: `examples/toolchains` `//:esp32c3_elf_machine_test` passes
   - [ ] Acceptance: `examples/toolchains` `//:esp32c6_elf_machine_test` passes
   - [ ] Acceptance: `examples/toolchains` `//:esp32h2_elf_machine_test` passes
 - [wf 4] ⬜ `/pr-wrap #glm` Wrap — validate, clean up, verification, docs, then open the PR ready ·
   - [ ] Verification executed — result recorded
-  - [ ] repin to bazel_cc_hermetic main after H1 merges (deferred if H1 is still open — record as docs/todo)
+  - [x] repin to bazel_cc_hermetic main after H1 merges (no longer needed — H1 merged before this Green ran; the pin is main's merge commit b7d08c0)
   - [ ] `docs/features/toolchains.md` — create it from the PRD: the chip toolchains, the host toolchains, the Python, what a consumer writes
   - [ ] `docs/architecture.md` — apply the `### Architecture Update`
   - [ ] `README.md` — consumer setup: `bazel_dep(bazel_esp_idf)` plus the `git_override(bazel_cc_hermetic)` a consumer must repeat; the `tools` tags too if Milestone 7 found they do not reach

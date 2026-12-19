@@ -1,7 +1,7 @@
 load("@rules_shell//shell:sh_test.bzl", "sh_test")
 
-# The hashed Python locks of idf_pip, one for each host platform.
-# TODO(pr-2): requirements.in, constraints.txt, the three locks and update_locks.sh.
+# The hashed Python locks of idf_pip, one for each host platform. Regenerate with
+# esp_idf/python/update_locks.sh; the offline test below checks their integrity.
 _LOCKS = glob(
     ["requirements_lock_*.txt"],
     allow_empty = True,
