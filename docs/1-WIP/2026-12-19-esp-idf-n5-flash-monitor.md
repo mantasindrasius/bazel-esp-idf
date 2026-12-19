@@ -8,17 +8,17 @@
 
 ## Workflow
 
-- [wf 1] ✅ 2026-12-19 `/plan-red` Plan — PRD, changeset, initial discovery · PRD + this file — commit 1
+- [wf 1] ✅ 2026-12-19 `/plan-red` Plan — PRD, changeset, initial discovery · PRD + this file @ `491a85b`
   - [x] Record initial discovery
   - [x] Cross-check docs/todo/ and docs/code-issues/
   - [x] Create/update PRD documentation
   - [x] Create changeset
-- [wf 2] ⬜ `/plan-red` Red — acceptance and failing tests, committed ·
-  - [ ] Build and baseline healthy (Step 7)
-  - [ ] Create failing acceptance tests
-  - [ ] Run acceptance tests (verify they fail)
-  - [ ] TDD Red — write failing unit/integration tests
-  - [ ] Tests committed with the changeset
+- [wf 2] ✅ 2026-12-19 `/plan-red` Red — acceptance and failing tests, committed · 3 failing: flash_dry_run_test, monitor_help_test, examples/hello_esp32 :hello_esp32_src_flash_dry_run_test; docs/todo record written — commit 2
+  - [x] Build and baseline healthy (Step 7)
+  - [x] Create failing acceptance tests
+  - [x] Run acceptance tests (verify they fail)
+  - [x] TDD Red — write failing unit/integration tests
+  - [x] Tests committed with the changeset
 - [wf 3] ⬜ `/green #glm` Green — implement until every red test passes ·
   - [ ] Milestone 1: `esp_idf/private/flash.bzl` `esp_idf_flash(name, firmware)` — an executable rule. Its launcher runs `idf_python -m esptool --chip <chip> write-flash <offset> <file> …` from `EspIdfFirmwareInfo.flash_args`, in ascending offset order, and passes every extra argument through (`bazel run :app.flash -- -p /dev/ttyUSB0`)
   - [ ] Milestone 2: the flash launcher accepts `--dry-run`: it prints the esptool command line (one line, the runfiles paths of the files) and runs nothing
@@ -150,8 +150,16 @@ When this node's Green runs (n2 and n3 green):
 **Method:** V1, fail→pass — the dry-run and help tests below.
 **Command:** `bazel test //esp_idf/tests:flash_dry_run_test //esp_idf/tests:monitor_help_test` in
 the root; `tests/run_examples.sh hello_esp32` (it runs `//:hello_esp32_src_flash_dry_run_test`).
-**Before:** *(recorded in commit 2)* — failing: the stub launchers exit 1 with
-`not implemented (TODO(pr-5))`, so the dry-run output has no `write-flash` line and `--help` exits 1.
+**Before:** recorded 2026-12-19, commit 2. Baseline on this branch before the red step: root
+`bazel build //...` passes; the tests n2–n4 own fail for their own reasons (inherited).
+
+- `bazel test //esp_idf/tests:flash_dry_run_test //esp_idf/tests:monitor_help_test --test_output=errors` → `Executed 2 out of 2 tests: 2 fail locally.`
+  - `flash_dry_run_test` (`tests/checks/flash_dry_run.sh:7`) — `FAIL: --dry-run exited non-zero: esp_idf_flash: not implemented (TODO(pr-5))`
+  - `monitor_help_test` (`esp_idf/tests/monitor_help_test.sh:5`) — `FAIL: --help exited non-zero: esp_idf_monitor: not implemented (TODO(pr-5))`
+- `cd examples/hello_esp32 && bazel test //:hello_esp32_src_flash_dry_run_test` (`examples/hello_esp32/BUILD.bazel:100`) → the same `esp_idf_flash` stub message, `1 fails locally`.
+- Edge case in the dry-run check: `-p /dev/ttyUSB0` must come through after the files, and the
+  offsets must be the chip's (`0x1000`, `0x8000`, `0x10000` for esp32).
+- `bazel build //...` in the root passes with the stubs (`:<name>.flash` and `:<name>.monitor` exist).
 **After:** all three tests pass.
 
 What a higher rung would need: a real device on the CI runner. The developer settled "no V4 nodes"
@@ -211,6 +219,13 @@ planned (Decisions).
 
 ## Decisions & Trade-offs
 
+- **Red step (pass 2), decided without review:** the macro creates `:<name>.flash` and
+  `:<name>.monitor` now (n5-owned targets in n3's macro), with stub launchers that exit 1. The
+  dry-run check is `tests/checks/flash_dry_run.sh`, shared by the root test and the example: a
+  consumer cannot load `//esp_idf/tests` (it loads `bazel_skylib`, a dev dependency of the root).
+  The check expects the launcher to print `… -m esptool --chip <chip> write-flash …`, so the
+  printed command is the one it runs. Real-device flashing is recorded as
+  `docs/todo/2026-12-19-esp-idf-real-device-flash-check.md` (Future enhancement).
 - **The `.flash` and `.monitor` targets are this node's surface inside n3's macro.** The macro is
   n3's file; the two generated targets are n5's API. The stub step adds the two calls to the stub
   rules, so the example test can name `:hello_esp32_src.flash` without a loading error. n5 never
@@ -231,15 +246,22 @@ planned (Decisions).
 | `EspIdfFirmwareInfo` (`esp_idf/private/providers.bzl`) | n3 | green (wave 3) | reads `chip`, `elf`, `flash_args` |
 | `esp_idf_toolchain_bundle`, `EspIdfToolchainBundleInfo` | n3 | green | the monitor reads `bin_dir`, `tool_prefix` |
 | `esp_idf_firmware` macro (`esp_idf/defs.bzl`) | n3 | green | adds two target calls only |
-| `fake_esp_idf_firmware` (`esp_idf/tests/fake_firmware.bzl`) | n4 | test helper, committed in n4's red | the root tests use it; it is test code, not behaviour |
+| `fake_esp_idf_firmware` (`esp_idf/tests/fake_firmware.bzl`) | n4 | test helper, committed in n4's red; vendored here verbatim while this branch sits on pr-3 | the root tests use it; it is test code, not behaviour |
 
 **Greenable independently?** no — needs n3 green first (the example test builds the real
 `hello_esp32_src`, and the launchers read n3's provider and toolchain bundle).
 
 ## Stack Context
 
-**Stack**: bazel_esp_idf · slug **`#esp-idf`** — this PR is **5 of 10** · #pending
-**Branch**: `pr-5-esp-idf` · **Base**: `pr-4-esp-idf`
+**Stack**: bazel_esp_idf · slug **`#esp-idf`** — this PR is **5 of 10** · [#6](https://github.com/mantasindrasius/bazel-esp-idf/pull/6)
+**Branch**: `pr-5-esp-idf` · **Base**: `pr-4-esp-idf` — **temporarily sitting on `pr-3-esp-idf`**:
+at this node's Green rebase (2026-12-19) `origin/pr-4-esp-idf` did not yet carry n3's green (no
+`feat(firmware): the source path`), so per the stack pre-run this branch was rebased onto
+`origin/pr-3-esp-idf` (`1840480`) instead. n4's QEMU files (`qemu_test.bzl`, the QEMU tests, the
+`boot_test`) are therefore absent here and were **not** touched; n4's fake-firmware test blobs
+(`fake_firmware.bzl`, `testdata/fake.bin`, `testdata/fake.elf`) are vendored here **verbatim**
+(identical blobs) because this node's root tests need them — when the cascade rebase restores pr-4
+underneath, the add/add with identical content resolves cleanly. The cascade restores the order.
 **Successor**: `pr-6-esp-idf`. This PR's own GitHub URL is recorded here after submit.
 **Kind**: feature · behaviour-adds — the `Type` from the header
 **Workflow**: preset `feature` · planned by `/plan-red` · pass-2 = stubs for the owned surface + failing tests — the rows themselves are this changeset's `## Workflow`

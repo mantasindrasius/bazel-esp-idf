@@ -1,4 +1,6 @@
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
 load("//esp_idf:defs.bzl", "esp_idf_qemu_test")
+load("//esp_idf/private:flash.bzl", "esp_idf_flash", "esp_idf_monitor")
 load(":fake_firmware.bzl", "fake_esp_idf_firmware")
 load(":qemu_test_analysis_test.bzl", "unsupported_chip_test")
 
@@ -8,8 +10,23 @@ exports_files(
 )
 
 fake_esp_idf_firmware(
+    name = "fake_esp32",
+    chip = "esp32",
+)
+
+fake_esp_idf_firmware(
     name = "fake_esp32c6",
     chip = "esp32c6",
+)
+
+esp_idf_flash(
+    name = "fake_esp32.flash",
+    firmware = ":fake_esp32",
+)
+
+esp_idf_monitor(
+    name = "fake_esp32.monitor",
+    firmware = ":fake_esp32",
 )
 
 # QEMU has no esp32c6 machine: esp_idf_qemu_test fails at analysis and names the chip.
@@ -23,4 +40,24 @@ esp_idf_qemu_test(
 unsupported_chip_test(
     name = "qemu_test_unsupported_chip_test",
     target_under_test = ":qemu_test_esp32c6",
+)
+
+# esp32: bootloader at 0x1000, partition table at 0x8000, app at 0x10000; -p passed through.
+sh_test(
+    name = "flash_dry_run_test",
+    srcs = ["//tests/checks:flash_dry_run.sh"],
+    args = [
+        "$(rootpath :fake_esp32.flash)",
+        "fake.bin",
+        "fake.bin",
+        "fake.bin",
+    ],
+    data = [":fake_esp32.flash"],
+)
+
+sh_test(
+    name = "monitor_help_test",
+    srcs = ["monitor_help_test.sh"],
+    args = ["$(rootpath :fake_esp32.monitor)"],
+    data = [":fake_esp32.monitor"],
 )

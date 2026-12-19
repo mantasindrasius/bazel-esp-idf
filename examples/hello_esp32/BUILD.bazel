@@ -83,7 +83,6 @@ sh_test(
     args = ["$(rootpath :hello_esp32_src.elf)"],
     data = [":hello_esp32_src.elf"],
 )
-
 # Boots the source-path firmware in Espressif QEMU (machine esp32).
 esp_idf_qemu_test(
     name = "boot_test",
@@ -93,4 +92,17 @@ esp_idf_qemu_test(
         "Hello from bazel_esp_idf",
     ],
     firmware = ":hello_esp32_src",
+)
+
+# The macro's :hello_esp32_src.flash names the firmware's own files.
+sh_test(
+    name = "hello_esp32_src_flash_dry_run_test",
+    srcs = [CHECKS + ":flash_dry_run.sh"],
+    args = [
+        "$(rootpath :hello_esp32_src.flash)",
+        "hello_esp32_src.bootloader.bin",
+        "hello_esp32_src.partition-table.bin",
+        "hello_esp32_src.bin",
+    ],
+    data = [":hello_esp32_src.flash"],
 )
