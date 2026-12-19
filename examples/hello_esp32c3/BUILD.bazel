@@ -11,6 +11,13 @@ BOOT_LINES = [
     "Hello from bazel_esp_idf",
 ]
 
+# The prebuilt path's shipped packages compile the bootloader banner and the startup log out
+# (CONFIG_LOG_DEFAULT_LEVEL=1 — docs/deferred-answers/2026-12-19-esp-idf-prebuilt-uart-log-level.md),
+# so boot_test_pre can only expect the app's own ERROR line, as in examples/hello_esp32.
+PRE_BOOT_LINES = [
+    "Hello from bazel_esp_idf",
+]
+
 # esp32c3 (riscv32) on the source path and on the prebuilt path, from one main/hello.c.
 esp_idf_firmware(
     name = "hello_esp32c3_src",
@@ -69,7 +76,7 @@ sh_test(
 
 esp_idf_qemu_test(
     name = "boot_test_pre",
-    expect = BOOT_LINES,
+    expect = PRE_BOOT_LINES,
     firmware = ":hello_esp32c3_pre",
 )
 
