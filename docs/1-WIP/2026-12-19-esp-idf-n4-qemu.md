@@ -8,17 +8,17 @@
 
 ## Workflow
 
-- [wf 1] ✅ 2026-12-19 `/plan-red` Plan — PRD, changeset, initial discovery · PRD + this file — commit 1
+- [wf 1] ✅ 2026-12-19 `/plan-red` Plan — PRD, changeset, initial discovery · PRD + this file @ `5374d6a`
   - [x] Record initial discovery
   - [x] Cross-check docs/todo/ and docs/code-issues/
   - [x] Create/update PRD documentation
   - [x] Create changeset
-- [wf 2] ⬜ `/plan-red` Red — acceptance and failing tests, committed ·
-  - [ ] Build and baseline healthy (Step 7)
-  - [ ] Create failing acceptance tests
-  - [ ] Run acceptance tests (verify they fail)
-  - [ ] TDD Red — write failing unit/integration tests
-  - [ ] Tests committed with the changeset
+- [wf 2] ✅ 2026-12-19 `/plan-red` Red — acceptance and failing tests, committed · 4 failing: 3 root tests (runner, unsupported chip, QEMU machines) and examples/hello_esp32 :boot_test — commit 2
+  - [x] Build and baseline healthy (Step 7)
+  - [x] Create failing acceptance tests
+  - [x] Run acceptance tests (verify they fail)
+  - [x] TDD Red — write failing unit/integration tests
+  - [x] Tests committed with the changeset
 - [wf 3] ⬜ `/green #glm` Green — implement until every red test passes ·
   - [ ] If a QEMU dependency (glib, pixman, zlib, libgcrypt) cannot be built hermetically on Linux x86_64 or macOS arm64, halt this row ⛔ for the developer — never host libraries, never the prebuilt Espressif QEMU.
   - [ ] Milestone 1 (spike): build Espressif QEMU `esp-develop-9.2.2-20260417` with `rules_foreign_cc` on the zig host toolchain, `--target-list=xtensa-softmmu,riscv32-softmmu`, SDL, audio, slirp, gtk, vnc and opengl off; glib, pixman, zlib from pinned sources (meson wraps with hashes, or BCR modules); find out whether the esp32 machine needs libgcrypt and build it if so. Prove it on Linux x86_64 locally and on macOS arm64 through `#forcebuild`. Record the dependency list and where each comes from in `## Decisions & Trade-offs`
@@ -144,10 +144,16 @@ maybe libgcrypt) are the risk the design names.
 **Method:** V1 fail→pass — 3 root tests and 1 example test.
 **Command:** `bazel test //esp_idf/...`; `tests/run_examples.sh hello_esp32`; on macOS arm64 the
 CI run started by `#forcebuild`.
-**Before:** *(recorded in commit 2)* — failing: `qemu_runner_test` (the runner stub exits 1 "not
-implemented (TODO(pr-4))", so the missing-expect case prints no UART log and no timeout message);
-`qemu_test_unsupported_chip_test` (the stub rule does not fail at analysis);
-`qemu_machines_test` (the QEMU targets are placeholder scripts that exit 1); `boot_test` (stub).
+**Before:** recorded 2026-12-19, commit 2. Baseline on this branch before the red step: root
+`bazel build //...` passes; the tests n2 and n3 own fail for their own reasons (inherited).
+
+- `bazel test //esp_idf/private:qemu_runner_test //esp_idf/tests:qemu_test_unsupported_chip_test //esp_idf/qemu:qemu_machines_test --test_output=errors` → `Executed 3 out of 3 tests: 3 fail locally.`
+  - `qemu_runner_test` (`esp_idf/private/qemu_runner_test.sh:12`) — `FAIL: the ordered expects did not pass: idf_python: not implemented (TODO(pr-2))`; after n2's Green row the `qemu_runner.py` stub (`TODO(pr-4)`) fails it.
+  - `qemu_test_unsupported_chip_test` (`esp_idf/tests/qemu_test_analysis_test.bzl:7`) — `Expected failure of target_under_test, but found success` (the stub rule does not check `qemu_machine`).
+  - `qemu_machines_test` (`esp_idf/qemu/qemu_machines_test.sh:8`) — `FAIL: esp_idf/qemu/qemu_system_xtensa --version exited non-zero: qemu-system: not implemented (TODO(pr-4))`
+- `cd examples/hello_esp32 && bazel test //:boot_test` (`examples/hello_esp32/BUILD.bazel:89`) → `esp_idf_qemu_test: not implemented (TODO(pr-4))`, `1 fails locally`.
+- Edge cases in `qemu_runner_test`: a missing expect must fail within the timeout, name the missing text and print the UART log; expects out of order must fail; the fake QEMU rejects a command line without `-nographic`, `-nic none` or `if=mtd,format=raw`.
+- `bazel build //...` in the root passes with the stubs.
 **After:** all pass on Linux x86_64; `qemu_machines_test` and `boot_test` also pass on macOS arm64.
 
 ## Testing Plan
@@ -200,6 +206,13 @@ test, not the only test.
 
 ## Decisions & Trade-offs
 
+- **Red step (pass 2), decided without review:** `:qemu_system_xtensa` and `:qemu_system_riscv32`
+  are `sh_binary` stubs that exit 1, so the root `bazel build //...` stays green without any QEMU
+  dependency build. The QEMU runner's command line is fixed by its test: `--qemu`, `--machine`,
+  `--timeout`, repeated `--flash <offset>=<file>` and `--expect <text>`. `fake_esp_idf_firmware`
+  is written for real (test infrastructure n5 reuses): one 64-byte `0xff` image at the chip's
+  `bootloader_offset`, `0x8000` and `0x10000`, and a stand-in ELF. The halt condition stays on the
+  Green row: a QEMU dependency that cannot be built hermetically halts ⛔, never host libraries.
 - **Halt condition (developer's decision, not a deferred answer):** If a QEMU dependency (glib,
   pixman, zlib, libgcrypt) cannot be built hermetically on Linux x86_64 or macOS arm64, halt this
   row ⛔ for the developer — never host libraries, never the prebuilt Espressif QEMU.
@@ -223,7 +236,7 @@ test, not the only test.
 
 ## Stack Context
 
-**Stack**: bazel_esp_idf · slug **`#esp-idf`** — this PR is **4 of 10** · #pending
+**Stack**: bazel_esp_idf · slug **`#esp-idf`** — this PR is **4 of 10** · [#5](https://github.com/mantasindrasius/bazel-esp-idf/pull/5)
 **Branch**: `pr-4-esp-idf` · **Base**: `pr-3-esp-idf`
 **Successor**: `pr-5-esp-idf`. This PR's own GitHub URL is recorded here after submit.
 **Kind**: feature · behaviour-adds — the `Type` from the header

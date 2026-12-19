@@ -1,0 +1,27 @@
+load("@rules_shell//shell:sh_binary.bzl", "sh_binary")
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
+
+# Espressif QEMU, built from source with --target-list=xtensa-softmmu,riscv32-softmmu.
+# TODO(pr-4): implement — rules_foreign_cc builds on the zig host toolchain; until then both
+# targets are stubs that exit 1.
+[sh_binary(
+    name = "qemu_system_" + arch,
+    srcs = ["qemu_stub.sh"],
+    visibility = ["//visibility:public"],
+) for arch in [
+    "xtensa",
+    "riscv32",
+]]
+
+sh_test(
+    name = "qemu_machines_test",
+    srcs = ["qemu_machines_test.sh"],
+    args = [
+        "$(rootpath :qemu_system_xtensa)",
+        "$(rootpath :qemu_system_riscv32)",
+    ],
+    data = [
+        ":qemu_system_riscv32",
+        ":qemu_system_xtensa",
+    ],
+)
