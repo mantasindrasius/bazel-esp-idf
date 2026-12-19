@@ -47,7 +47,15 @@ def _zig_target(info):
         return "aarch64-macos"
     if cpu == "darwin_x86_64":
         return "x86_64-macos"
+
+    # The hub's cc_toolchain sets target_system_name to the cc.target triple — the exact zig
+    # -target with the glibc version (x86_64-linux-gnu.2.28). target_gnu_system_name carries
+    # Bazel's default ("x86_64-unknown-linux-gnu") whenever the toolchain does not set it, and
+    # appending the glibc version to that form yields a triple zig rejects ("unknown" vendor).
+    declared = getattr(info, "target_system_name", None)
     gnu = getattr(info, "target_gnu_system_name", None)
+    if declared and declared != gnu:
+        return declared
     if gnu == None or gnu == "":
         # Bazel's legacy cpu names of the hosts bazel_cc_hermetic supports.
         gnu = {"k8": "x86_64-linux-gnu", "aarch64": "aarch64-linux-gnu"}.get(cpu)

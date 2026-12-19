@@ -161,6 +161,14 @@ def libs_build_content(chip, flags, shipped_includes = None, shipped_archives = 
             ",\n    flash_size = " + _build_string(flash.size) + ",\n)\n\n",
         ]
     parts += [
+        # The link group carries every archive the package ships: the ld_libs ones in its
+        # order, then the rest of the glob (a package such as esp32c6's ships the Zigbee
+        # stack as variant archives no -l name covers, and its archives reference each
+        # other across the set — ezb_* core members resolve members of the esp-zigbee
+        # archives that pull them, whichever glob order puts first). A --start-group lets
+        # the linker rescan until every reference resolves; listing the archives twice
+        # (here and through deps) is a rescan, not a duplicate definition.
+        "_GROUP = _ARCHIVES + [lib for lib in _LIBS if lib not in _ARCHIVES]\n\n",
         "cc_library(\n" +
         '    name = "idf",\n' +
         "    hdrs = glob(\n        " + hdr_globs + ",\n        allow_empty = False,\n    ),\n" +
@@ -169,10 +177,10 @@ def libs_build_content(chip, flags, shipped_includes = None, shipped_archives = 
         "    deps = _DEPS,\n" +
         "    copts = _COPTS,\n" +
         "    cxxopts = _CXXOPTS,\n" +
-        "    data = _ARCHIVES + _LD_SCRIPTS,\n" +
+        "    data = _GROUP + _LD_SCRIPTS,\n" +
         '    linkopts = _LD_FLAGS + ["-T$(execpath %s)" % s for s in _LD_SCRIPTS] + [\n' +
         '        "-Wl,--start-group",\n' +
-        '    ] + ["$(location %s)" % a for a in _ARCHIVES] + _LD_TAIL + [\n' +
+        '    ] + ["$(location %s)" % a for a in _GROUP] + _LD_TAIL + [\n' +
         '        "-Wl,--end-group",\n' +
         "    ],\n" +
         ")\n",

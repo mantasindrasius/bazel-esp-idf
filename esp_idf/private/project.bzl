@@ -75,8 +75,8 @@ def _esp_idf_project_tree_impl(ctx):
     seen_dirs = {}
     for info in _ordered_components([c[EspIdfComponentInfo] for c in ctx.attr.components]):
         if info.name in seen_dirs:
-            fail("esp_idf_project_tree: duplicate component name '{}': a local component and " +
-                 "a managed component (or two local ones) share it".format(info.name))
+            fail(("esp_idf_project_tree: duplicate component name '{}': a local component and " +
+                  "a managed component (or two local ones) share it").format(info.name))
         seen_dirs[info.name] = True
         component_files = []
         for file in info.srcs + info.hdrs:
@@ -104,8 +104,8 @@ def _esp_idf_project_tree_impl(ctx):
         if "__" in name:
             name = name.split("__", 1)[1]
         if name in seen_dirs:
-            fail("esp_idf_project_tree: duplicate component name '{}': a local component and " +
-                 "a managed component (or two managed ones) share it".format(name))
+            fail(("esp_idf_project_tree: duplicate component name '{}': a local component and " +
+                  "a managed component (or two managed ones) share it").format(name))
         seen_dirs[name] = True
         tree_files = []
         for file in component_files:

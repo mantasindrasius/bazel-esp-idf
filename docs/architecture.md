@@ -157,7 +157,12 @@ BUILD files are **generated**: the `esp_idf_libs_repo` repository rule
 C and C++ flags, linker scripts, archive list) and writes the BUILD file from
 `esp_idf/private/libs.BUILD.tpl` plus `libs_build_content(chip, flags)`
 (`esp_idf/private/libs_build.bzl`) — the pure generator that turns flag files into the
-`cc_library(name = "idf")` copts/linkopts and the `:ld_scripts` target. A version bump is a pin
+`cc_library(name = "idf")` copts/linkopts and the `:ld_scripts` target. The `:idf` library links
+**every archive the package ships** inside one `--start-group`/`--end-group`: the `ld_libs`
+archives in their order first, then the rest of the package's archives (glob order) — the group
+lets the linker rescan until every reference resolves, so cross-referencing variant archives
+(such as esp32c6's Zigbee stack, which no `-l` name covers) link regardless of glob order. A
+version bump is a pin
 change, not a rewrite.
 
 The remaining outputs are ordinary Bazel actions on the chip toolchain's outputs:
@@ -194,7 +199,12 @@ extension (`esp_idf/extensions.bzl`). The tag parses `dependencies.lock` with
 `parse_dependencies_lock` (`esp_idf/private/components_lock.bzl`, a pure function — the build
 is a pure function of the lock, never resolved against a newer version) and creates one
 repository per locked component, exposed through the `@idf_components` hub as
-`//<namespace>__<name>`. Each repository cross-checks the registry's API record for the locked
+`//<namespace>__<name>`. Each hub subpackage exposes a **`filegroup`** over the component
+repository's archive — not an `alias`, which is transparent in analysis and would make every
+managed component's `target.label.name` read as the repository's `:src`, so two managed
+components collide on the name `src`; the filegroup keeps the hub's own label, whose
+`<namespace>__<name>` the project tree splits into the component name. Each repository
+cross-checks the registry's API record for the locked
 version against the lock's `component_hash` and pins the archive bytes with the `sha256` the
 tag records (the lock's `component_hash` is the Component Manager's directory hash, which a
 repository rule cannot recompute) — a locked component without a recorded sha256 fails, never
@@ -231,7 +241,12 @@ the zig target.
 `esp_idf/qemu/build.bzl` holds the two rules that do it: `qemu_deps` builds the dependency
 prefix (meson and autotools builds driven by `build_deps.sh`), and `qemu` runs QEMU's own
 configure and its vendored meson 1.5.0 wheel with `rules_foreign_cc`'s pinned ninja
-(`build_qemu.sh`). Every source archive is pinned with `sha256` in `esp_idf/qemu/sources.bzl`
+(`build_qemu.sh`). Both compile with the zig host toolchain under the **target triple the
+toolchain declares** — the hub's `cc.target` triple (e.g. `x86_64-linux-gnu.2.28`), read from
+`target_system_name` and preferred over Bazel's default `target_gnu_system_name` form, which
+appended to the glibc version yields a triple zig 0.17.1 rejects (`unknown` vendor); the
+`target_gnu_system_name` logic stays as the fallback for toolchains that declare no
+`target_system_name`. Every source archive is pinned with `sha256` in `esp_idf/qemu/sources.bzl`
 and downloaded by the `esp_idf` module extension (`qemu_sources()` there — the same extension
 that creates `@esp_idf_src`); the build rules read them through `Label`s, never hardcoded
 `external/<repo>` paths. The pinned sources:
@@ -291,6 +306,10 @@ registers the hub from its root, as every consumer that wants host/exec builds d
 the source path (`:hello_esp32_src`) and the prebuilt path (`:hello_esp32_pre`) — and boots both
 in QEMU. `examples/components` adds a local component, the managed `espressif/led_strip` and a
 custom partition table on top of both paths (its MODULE carries the `esp_idf.components` tag).
+`examples/zigbee_ed_esp32c6` (a Zigbee end device on the prebuilt path) and
+`examples/zigbee_zc_esp32h2` (a Zigbee coordinator on the source path, two pinned managed
+components) are build-only — their chips have no QEMU machine, and their `esp_idf_qemu_test`s
+fail at analysis naming the chip.
 
 ### CI
 

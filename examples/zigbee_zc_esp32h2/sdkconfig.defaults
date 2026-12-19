@@ -1,0 +1,9 @@
+CONFIG_IDF_TARGET="esp32h2"
+CONFIG_ZB_ENABLED=y
+CONFIG_ZB_ZCZR=y
+# The esp-zigbee-lib 2.x serves the classic esp_zb_* light-bulb API this coordinator ports
+# through its compat layer, which this Kconfig option switches on (the component then also
+# registers include/compat and links the .zczr variant prebuilt libs).
+CONFIG_ZB_SDK_1xx=y
+CONFIG_PARTITION_TABLE_CUSTOM=y
+CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions.csv"

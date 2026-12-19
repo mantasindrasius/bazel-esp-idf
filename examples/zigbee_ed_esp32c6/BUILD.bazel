@@ -1,0 +1,65 @@
+load("@bazel_esp_idf//esp_idf:defs.bzl", "esp_idf_firmware", "esp_idf_qemu_test")
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
+load("//tests:analysis_test.bzl", "qemu_unsupported_test")
+
+CC_CHECKS = "@bazel_cc_hermetic//tests/checks"
+
+CHECKS = "@bazel_esp_idf//tests/checks"
+
+# The prebuilt path: the esp32c6 libs package ships the Zigbee end-device stack.
+esp_idf_firmware(
+    name = "zigbee_ed_esp32c6",
+    srcs = ["main/zigbee_ed.c"],
+    chip = "esp32c6",
+)
+
+filegroup(
+    name = "zigbee_ed_esp32c6_app_bin",
+    srcs = [":zigbee_ed_esp32c6"],
+    output_group = "app_bin",
+)
+
+sh_test(
+    name = "zigbee_ed_esp32c6_elf_machine_test",
+    srcs = [CC_CHECKS + ":elf_machine.sh"],
+    args = [
+        "$(rootpath :zigbee_ed_esp32c6.elf)",
+        "243",
+    ],
+    data = [":zigbee_ed_esp32c6.elf"],
+)
+
+sh_test(
+    name = "zigbee_ed_esp32c6_image_test",
+    srcs = [CHECKS + ":esp_image.sh"],
+    args = [
+        "$(rootpath :zigbee_ed_esp32c6_app_bin)",
+        "esp32c6",
+    ],
+    data = [":zigbee_ed_esp32c6_app_bin"],
+)
+
+sh_test(
+    name = "zigbee_ed_esp32c6_symbols_test",
+    srcs = ["//tests:elf_symbols.sh"],
+    args = [
+        "$(rootpath :zigbee_ed_esp32c6.elf)",
+        "app_main",
+        "esp_zigbee_init",
+    ],
+    data = [":zigbee_ed_esp32c6.elf"],
+)
+
+# QEMU has no esp32c6 machine: the build-only chips are checked by the tests above.
+esp_idf_qemu_test(
+    name = "zigbee_ed_esp32c6_qemu",
+    expect = ["never"],
+    firmware = ":zigbee_ed_esp32c6",
+    tags = ["manual"],
+)
+
+qemu_unsupported_test(
+    name = "zigbee_ed_esp32c6_qemu_unsupported_test",
+    chip = "esp32c6",
+    target_under_test = ":zigbee_ed_esp32c6_qemu",
+)

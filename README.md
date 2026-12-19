@@ -51,6 +51,7 @@ bazel run //:app.monitor -- -p /dev/ttyUSB0   # open the serial monitor
 Feature docs: [`docs/features/toolchains.md`](docs/features/toolchains.md),
 [`docs/features/firmware.md`](docs/features/firmware.md),
 [`docs/features/components.md`](docs/features/components.md),
+[`docs/features/zigbee.md`](docs/features/zigbee.md),
 [`docs/features/qemu-tests.md`](docs/features/qemu-tests.md),
 [`docs/features/flash-and-monitor.md`](docs/features/flash-and-monitor.md).
 
@@ -195,14 +196,18 @@ firmware examples are [`examples/hello_esp32`](examples/hello_esp32/) and
 source path (`:<name>_src`) and the prebuilt path (`:<name>_pre`) — with byte-level checks and a
 QEMU boot test for each. [`examples/components`](examples/components/) adds a local component on
 both paths, the managed `espressif/led_strip` on the source path and a custom `partitions.csv`,
-with a QEMU boot test on esp32. The chips that build and boot in QEMU on both paths today:
+with a QEMU boot test on esp32. [`examples/zigbee_ed_esp32c6`](examples/zigbee_ed_esp32c6/) is a
+Zigbee end device on the prebuilt path and [`examples/zigbee_zc_esp32h2`](examples/zigbee_zc_esp32h2/)
+a Zigbee coordinator on the source path with two pinned managed libraries — both build-only,
+since QEMU has no machine for these chips (see
+[`docs/features/zigbee.md`](docs/features/zigbee.md)). The supported chips:
 
 | Chip | Arch | Build | QEMU boot |
 |------|------|-------|-----------|
 | esp32 | xtensa | ✅ both paths | ✅ both paths |
 | esp32c3 | riscv32 | ✅ both paths | ✅ both paths |
-| esp32c6 | riscv32 | toolchains declared | not yet proven |
-| esp32h2 | riscv32 | toolchains declared | not yet proven |
+| esp32c6 | riscv32 | ✅ prebuilt path (Zigbee ZED) | ❌ no QEMU machine |
+| esp32h2 | riscv32 | ✅ source path (Zigbee ZC) | ❌ no QEMU machine |
 
 One Bazel invocation may build firmwares for several chips; each build uses only its own chip's
 compiler (`examples/hello_esp32c3` builds esp32 and esp32c3 in one `bazel test //...`).
