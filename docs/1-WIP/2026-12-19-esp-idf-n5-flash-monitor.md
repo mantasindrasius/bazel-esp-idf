@@ -19,15 +19,19 @@
   - [x] Run acceptance tests (verify they fail)
   - [x] TDD Red — write failing unit/integration tests
   - [x] Tests committed with the changeset
-- [wf 3] ⬜ `/green #glm` Green — implement until every red test passes ·
-  - [ ] Milestone 1: `esp_idf/private/flash.bzl` `esp_idf_flash(name, firmware)` — an executable rule. Its launcher runs `idf_python -m esptool --chip <chip> write-flash <offset> <file> …` from `EspIdfFirmwareInfo.flash_args`, in ascending offset order, and passes every extra argument through (`bazel run :app.flash -- -p /dev/ttyUSB0`)
-  - [ ] Milestone 2: the flash launcher accepts `--dry-run`: it prints the esptool command line (one line, the runfiles paths of the files) and runs nothing
-  - [ ] Milestone 3: `esp_idf/private/flash.bzl` `esp_idf_monitor(name, firmware)` — an executable rule. Its launcher runs `idf_python -m esp_idf_monitor --toolchain-prefix <bundle bin_dir>/<tool_prefix> <elf>` and passes extra arguments through
-  - [ ] Milestone 4: the `esp_idf_firmware` macro creates `<name>.flash` and `<name>.monitor` for every firmware (the stub step already added the two targets; Green makes them real)
-  - [ ] Milestone 5: no host Python, no host esptool: the launchers use only `//esp_idf/private:idf_python` and the toolchain bundle from runfiles
-  - [ ] Acceptance: `//esp_idf/tests:flash_dry_run_test` passes
-  - [ ] Acceptance: `//esp_idf/tests:monitor_help_test` passes
-  - [ ] Acceptance: `examples/hello_esp32` `//:hello_esp32_src_flash_dry_run_test` passes (`tests/run_examples.sh hello_esp32`)
+- [wf 3] ✅ 2026-12-19 `/green #glm` Green — implement until every red test passes ·
+  3/3 green @ this commit — also `bazel --nohome_rc build //...` and `bazel --nohome_rc test //...`
+  (8/8) and `BAZEL_STARTUP_OPTS=--nohome_rc tests/run_examples.sh hello_esp32` (6/6, all three
+  modes). Rebase note: this branch was rebased onto `origin/pr-3-esp-idf` (n3's green), not
+  `origin/pr-4-esp-idf` — pr-4 did not yet carry n3's green at rebase time; see Stack Context.
+  - [x] Milestone 1: `esp_idf/private/flash.bzl` `esp_idf_flash(name, firmware)` — an executable rule. Its launcher runs `idf_python -m esptool --chip <chip> write-flash <offset> <file> …` from `EspIdfFirmwareInfo.flash_args`, in ascending offset order, and passes every extra argument through (`bazel run :app.flash -- -p /dev/ttyUSB0`)
+  - [x] Milestone 2: the flash launcher accepts `--dry-run`: it prints the esptool command line (one line, the runfiles paths of the files) and runs nothing
+  - [x] Milestone 3: `esp_idf/private/flash.bzl` `esp_idf_monitor(name, firmware)` — an executable rule. Its launcher runs `idf_python -m esp_idf_monitor --toolchain-prefix <bundle bin_dir>/<tool_prefix> <elf>` and passes extra arguments through
+  - [x] Milestone 4: the `esp_idf_firmware` macro creates `<name>.flash` and `<name>.monitor` for every firmware (the stub step already added the two targets; Green makes them real)
+  - [x] Milestone 5: no host Python, no host esptool: the launchers use only `//esp_idf/private:idf_python` and the toolchain bundle from runfiles
+  - [x] Acceptance: `//esp_idf/tests:flash_dry_run_test` passes
+  - [x] Acceptance: `//esp_idf/tests:monitor_help_test` passes
+  - [x] Acceptance: `examples/hello_esp32` `//:hello_esp32_src_flash_dry_run_test` passes (`tests/run_examples.sh hello_esp32`)
 - [wf 4] ⬜ `/pr-wrap #glm` Wrap — validate, clean up, verification, docs, then open the PR ready ·
   - [ ] Verification executed — result recorded
   - [ ] `docs/features/flash-and-monitor.md` — create it from the PRD: the two targets, `--dry-run`, the pass-through arguments, what CI proves and what it does not (no hardware)
@@ -236,6 +240,12 @@ planned (Decisions).
   without a 60-second ESP-IDF build; the example test covers the macro wiring on a real build.
 - **esptool v5 spelling**: `write-flash` (the lock pins esptool v5; the old `write_flash` alias is
   not used).
+- **Green, decided without review:** the monitor rule takes the chip's toolchain bundle through an
+  optional `toolchain_bundle` attribute (`esp_idf/private/flash.bzl`); the macro passes its
+  `<name>_toolchain_bundle`. A monitor without a bundle (the fake-firmware test stand-ins) omits
+  `--toolchain-prefix` — esp_idf_monitor's `--help` needs no toolchain, and only the test
+  stand-ins are created without one. The launchers are the two templates expanded with
+  `ctx.actions.expand_template`; the fixed arguments are baked in with the files' runfiles paths.
 
 ## Inherited Dependencies — do not implement here
 

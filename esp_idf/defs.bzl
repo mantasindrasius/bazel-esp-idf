@@ -68,6 +68,7 @@ def esp_idf_firmware(name, chip, srcs, sdkconfig = None, visibility = None, tags
     esp_idf_monitor(
         name = name + ".monitor",
         firmware = ":" + name,
+        toolchain_bundle = ":" + bundle,
         visibility = visibility,
         tags = tags,
     )
