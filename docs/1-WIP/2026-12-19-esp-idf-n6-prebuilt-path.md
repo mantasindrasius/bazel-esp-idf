@@ -19,11 +19,17 @@
   - [x] Run acceptance tests (verify they fail)
   - [x] TDD Red — write failing unit/integration tests
   - [x] Tests committed with the changeset
-- [wf 3] ⬜ `/green #glm` Green — implement until every red test passes ·
+- [wf 3] ⏳ 2026-12-19 `/green #glm` Green — implement until every red test passes ·
   - [ ] Milestone 1: `esp_idf/private/libs_build.bzl` — pure function `libs_build_content(chip, flags)` that turns the package's `flags/includes`, `flags/defines`, `flags/c_flags`, `flags/cpp_flags`, `flags/ld_flags`, `flags/ld_scripts`, `flags/ld_libs` into the BUILD content (targets `:idf`, `:ld_scripts`, `:bootloader_bin`, `:sdkconfig`, and the chip copts); `//esp_idf/tests:libs_build_test` passes
   - [ ] Milestone 2: `esp_idf/private/libs_repo.bzl` — repo rule `esp_idf_libs_repo(chip, urls, sha256, strip_prefix)`: downloads the package, reads `flags/*`, writes `BUILD.bazel` from `libs.BUILD.tpl` + `libs_build_content`; no hand-written BUILD file
   - [ ] Milestone 3: `esp_idf/extensions.bzl` — repos `esp_idf_libs_esp32`, `esp_idf_libs_esp32c3`, `esp_idf_libs_esp32c6`, `esp_idf_libs_esp32h2` from arduino-esp32 release **4.0.0** `<chip>-libs-4.0.0.zip`, each pinned with `sha256` (esp32 `2dd19392…d927` per the moved deferred answer, esp32c6 `de6dea2c783ef4518f7592a5e171ab09195642f1e21782ba71544baf8fb6a37a` — computed from the spike download; esp32c3 and esp32h2 computed here)
-  - [ ] Milestone 4: the bootloader for the prebuilt path — the `<chip>-libs-4.0.0` packages ship **no** bootloader binary or ELF (verified on `esp32c6-libs-4.0.0.zip`: no `bin/`, no `*.elf`); build it from `@esp_idf_src`'s bootloader subproject with n3's machinery — deferred answer `docs/deferred-answers/2026-12-19-esp-idf-prebuilt-bootloader-source.md`, pick a)
+  - [ ] Milestone 4: the bootloader for the prebuilt path — **fact-corrected in Green:** all four
+    4.0.0 packages ship `bin/bootloader_<mode>_<freq>.elf` (the red step verified only a partial
+    extraction of esp32c6); take the ELF the package's `sdkconfig` selects (mode/frequency) and
+    convert it with the chip toolchain's objcopy — deferred answer
+    `docs/deferred-answers/2026-12-19-esp-idf-prebuilt-bootloader-shipped.md`, pick a), which
+    supersedes the source-build pick of
+    `docs/deferred-answers/2026-12-19-esp-idf-prebuilt-bootloader-source.md`
   - [ ] Milestone 5: `esp_idf/private/prebuilt_build.bzl` — `esp_idf_prebuilt_build(name, chip, srcs, libs)`: `cc_binary` linked against `@esp_idf_libs_<chip>//:idf` with `additional_linker_inputs = :ld_scripts`, through `platform_binary` to `//esp_idf/platforms:<chip>`; `gen_esp32part` (IDF's default single-app table) and `esptool elf2image` actions through `idf_python`; returns `EspIdfFirmwareInfo` with `flash_args` from `CHIPS[chip].bootloader_offset`, `0x8000`, `0x10000`
   - [ ] Milestone 6: `esp_idf/defs.bzl` — the macro's no-`sdkconfig` branch calls `esp_idf_prebuilt_build` (it replaces n3's "prebuilt path is not available yet" analysis error)
   - [ ] Milestone 7: `examples/hello_esp32` — `:hello_esp32_pre` from the same `main/hello.c` (IDF 6 log API: `ESP_LOGI` → `esp_log`)
@@ -304,11 +310,16 @@ on esp32 and the generator on fixtures. The other chips' repos are pinned here a
 | Record | Kind | Question | Asker's pick | Supervisor | Decision | Built on it |
 |---|---|---|---|---|---|---|
 | `docs/deferred-answers/2026-12-19-esp-idf-prebuilt-bootloader-source.md` | Technical | Where does the prebuilt path get its bootloader, now that the libs packages ship none? | a) build IDF's bootloader subproject from `@esp_idf_src` | — | a) | Milestone 4; `TODO(pr-6)` in `esp_idf/private/prebuilt_build.bzl` |
+| `docs/deferred-answers/2026-12-19-esp-idf-prebuilt-bootloader-shipped.md` | Technical | Green re-verified the premise: all four 4.0.0 packages **do** ship `bin/bootloader_<mode>_<freq>.elf` — use them instead of building from `@esp_idf_src`? | a) use the shipped bootloader, objcopy ELF → bin | — | a) — supersedes the record above for the bootloader source | Milestone 4 |
 
 ## Stack Context
 
 **Stack**: bazel_esp_idf · slug **`#esp-idf`** — this PR is **6 of 10** · [#7](https://github.com/mantasindrasius/bazel-esp-idf/pull/7)
 **Branch**: `pr-6-esp-idf` · **Base**: `pr-5-esp-idf`
+**Base during Green (supervisor decision, 2026-12-19):** while the branch line is being rewritten
+by concurrent agents, this branch sits on `origin/pr-4-esp-idf`, **not** `pr-5-esp-idf` — its two
+own commits were rebased onto the pr-4 tip (`git rebase --onto origin/pr-4-esp-idf c5a530a~2`,
+force-pushed with lease). The end-of-stack cascade restores the pr-5 base afterwards.
 **Successor**: `pr-7-esp-idf`. This PR's own GitHub URL is recorded here after submit.
 **Kind**: feature · behaviour-adds — the `Type` from the header
 **Workflow**: preset `feature` · planned by `/plan-red` · pass-2 = stubs for the owned surface + failing tests — the rows themselves are this changeset's `## Workflow`
