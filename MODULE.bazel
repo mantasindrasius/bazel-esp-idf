@@ -1,0 +1,11 @@
+"""bazel_esp_idf: hermetic Bazel rules for ESP-IDF firmware.
+
+The C/C++ toolchains come from bazel_cc_hermetic; this module adds the ESP-IDF rules.
+"""
+
+# TODO(pr-1): the root module's skeleton — n1's Implement row makes the root build and test pass in
+# CI. Later nodes add their own bazel_deps and tags.
+module(
+    name = "bazel_esp_idf",
+    version = "0.0.0",
+)

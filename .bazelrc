@@ -1,0 +1,2 @@
+# Never detect a host C/C++ toolchain: every compiler comes from bazel_cc_hermetic.
+common --repo_env=BAZEL_DO_NOT_DETECT_CPP_TOOLCHAIN=1
