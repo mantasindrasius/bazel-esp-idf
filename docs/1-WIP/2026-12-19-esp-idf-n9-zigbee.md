@@ -20,14 +20,14 @@
   - [x] TDD Red — write failing unit/integration tests
   - [x] Tests committed with the changeset
 - [wf 3] ⬜ `/green #glm` Green — implement until every red test passes ·
-  - [ ] `examples/zigbee_ed_esp32c6/`: a Zigbee end device (the IDF/esp-zigbee light-bulb example, ported) on the **prebuilt** path, `chip = "esp32c6"`, no `sdkconfig` — the Zigbee stack comes from `esp32c6-libs-4.0.0` (`CONFIG_ZB_ENABLED=y`, `CONFIG_ZB_ZED=y`, the `esp-zigbee` libs)
+  - [x] `examples/zigbee_ed_esp32c6/`: a Zigbee end device (the IDF/esp-zigbee light-bulb example, ported) on the **prebuilt** path, `chip = "esp32c6"`, no `sdkconfig` — the Zigbee stack comes from `esp32c6-libs-4.0.0` (`CONFIG_ZB_ENABLED=y`, `CONFIG_ZB_ZED=y`, the `esp-zigbee` libs) — ported to the package's modern `esp_zigbee.h` API (deferred answer above)
   - [ ] `examples/zigbee_zc_esp32h2/`: a Zigbee coordinator on the **source** path, `chip = "esp32h2"`, `sdkconfig.defaults` with `CONFIG_ZB_ENABLED=y` and `CONFIG_ZB_ZCZR=y`; managed `espressif/esp-zigbee-lib` and `espressif/esp-zboss-lib` pinned in `dependencies.lock` (written with `bazel run @bazel_esp_idf//esp_idf:update_components`)
   - [ ] Each example's `MODULE.bazel`: `bazel_dep(bazel_esp_idf)` + `local_path_override("../..")`, its own `git_override(bazel_cc_hermetic)`, `bazel_skylib` for the analysis test; the h2 example adds `esp_idf.components(...)` + `use_repo(esp_idf, "idf_components")`
   - [ ] Fix chip-specific gaps for esp32c6 / esp32h2 in the predecessor rules (n3 source path, n6 prebuilt path) where the tests find them — `CHIPS` data first, rule code only where data cannot do it
-  - [ ] Acceptance: `examples/zigbee_ed_esp32c6` `//:zigbee_ed_esp32c6_elf_machine_test` passes
-  - [ ] Acceptance: `examples/zigbee_ed_esp32c6` `//:zigbee_ed_esp32c6_image_test` passes
-  - [ ] Acceptance: `examples/zigbee_ed_esp32c6` `//:zigbee_ed_esp32c6_symbols_test` passes
-  - [ ] Acceptance: `examples/zigbee_ed_esp32c6` `//:zigbee_ed_esp32c6_qemu_unsupported_test` passes
+  - [x] Acceptance: `examples/zigbee_ed_esp32c6` `//:zigbee_ed_esp32c6_elf_machine_test` passes — 4/4 green
+  - [x] Acceptance: `examples/zigbee_ed_esp32c6` `//:zigbee_ed_esp32c6_image_test` passes — 4/4 green
+  - [x] Acceptance: `examples/zigbee_ed_esp32c6` `//:zigbee_ed_esp32c6_symbols_test` passes — asserts `esp_zigbee_init` (deferred answer `docs/deferred-answers/2026-12-19-esp-idf-n9-prebuilt-zigbee-api.md`)
+  - [x] Acceptance: `examples/zigbee_ed_esp32c6` `//:zigbee_ed_esp32c6_qemu_unsupported_test` passes
   - [ ] Acceptance: `examples/zigbee_zc_esp32h2` `//:zigbee_zc_esp32h2_elf_machine_test` passes
   - [ ] Acceptance: `examples/zigbee_zc_esp32h2` `//:zigbee_zc_esp32h2_image_test` passes
   - [ ] Acceptance: `examples/zigbee_zc_esp32h2` `//:zigbee_zc_esp32h2_symbols_test` passes
@@ -47,6 +47,15 @@ Full codebase exploration that grounded this plan:
 [initial-discovery.md](./2026-12-19-esp-idf-n9-zigbee-initial-discovery.md).
 
 State A below is distilled from that file. Do not duplicate grep traces or file dumps here.
+
+## Deferred Answers
+
+- `docs/deferred-answers/2026-12-19-esp-idf-n9-prebuilt-zigbee-api.md` — the ZED uses the package's
+  modern `esp_zigbee.h` API; the symbols test asserts `esp_zigbee_init` (the planned classic
+  `esp_zb_*` API is unreachable in the arduino-esp32 4.0.0 package).
+- `docs/deferred-answers/2026-12-19-esp-idf-n9-libs-link-group.md` — the n6 libs generator's link
+  group now covers every shipped archive (a file beyond this changeset's declared rule list; the
+  ZED firmware cannot link without it).
 
 ## Prerequisites
 
@@ -235,6 +244,9 @@ proves nothing new. The value here is the real firmware. Rejected.
 **Stack**: bazel_esp_idf · slug **`#esp-idf`** — this PR is **9 of 10** · [#10](https://github.com/mantasindrasius/bazel-esp-idf/pull/10)
 **Branch**: `pr-9-esp-idf` · **Base**: `pr-8-esp-idf`
 **Successor**: `pr-10-esp-idf`. This PR's own GitHub URL is recorded here after submit.
+**Rebase record**: the branch was rebased onto `pr-8-esp-idf` (`2514624`) after n8's wrap
+(supervisor pre-run decision); `origin/pr-8-esp-idf..HEAD` holds only this PR's two `9/10`
+commits.
 **Kind**: feature · behaviour-adds — the `Type` from the header
 **Workflow**: preset `feature` · planned by `/plan-red` · pass-2 = failing tests only (no owned stub surface) — the rows themselves are this changeset's `## Workflow`
 

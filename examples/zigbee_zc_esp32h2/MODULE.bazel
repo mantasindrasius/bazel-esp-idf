@@ -10,7 +10,7 @@ local_path_override(
 bazel_dep(name = "bazel_cc_hermetic", version = "0.0.0")
 git_override(
     module_name = "bazel_cc_hermetic",
-    commit = "c924475afcb979da43e3e6b8d22b34b04a2882f9",
+    commit = "b7d08c050f69ff80b3ee66dc7b5e1ef5fdaa93e2",
     remote = "https://github.com/mantasindrasius/bazel-cc-hermetic.git",
 )
 

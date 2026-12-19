@@ -45,7 +45,7 @@ sh_test(
     args = [
         "$(rootpath :zigbee_ed_esp32c6.elf)",
         "app_main",
-        "esp_zb_init",
+        "esp_zigbee_init",
     ],
     data = [":zigbee_ed_esp32c6.elf"],
 )
