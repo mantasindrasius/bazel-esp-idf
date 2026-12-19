@@ -160,7 +160,7 @@ jobs:
           for d in examples/*/; do
             [ -f "$d/MODULE.bazel" ] || continue
             echo "=== building $d"
-            (cd "$d" && bazel --nohome_rc --repo_env=BAZEL_DO_NOT_DETECT_CPP_TOOLCHAIN=1 build //...)
+            (cd "$d" && bazel --nohome_rc build --repo_env=BAZEL_DO_NOT_DETECT_CPP_TOOLCHAIN=1 //...)
           done
 
       - name: No host path in any produced .elf or .bin

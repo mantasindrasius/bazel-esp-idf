@@ -75,7 +75,7 @@ jobs:
 
       - name: Build the source-path firmware
         working-directory: examples/hello_esp32
-        run: bazel --nohome_rc --repo_env=BAZEL_DO_NOT_DETECT_CPP_TOOLCHAIN=1 build :hello_esp32_src
+        run: bazel --nohome_rc build --repo_env=BAZEL_DO_NOT_DETECT_CPP_TOOLCHAIN=1 :hello_esp32_src
 
       - name: Stage the Bazel images
         run: |
