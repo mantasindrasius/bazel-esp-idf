@@ -75,10 +75,17 @@ also registers the hub from its root (`use_repo(cc, "cc_toolchains")` +
 autoconf fallback; the consumer-facing contract is in
 [`docs/features/toolchains.md`](features/toolchains.md).
 
-## Firmware: the source path
+## Firmware: two build paths
 
-`esp_idf_firmware(name, chip, srcs, sdkconfig)` (the public macro in `esp_idf/defs.bzl`) expands
-to five targets, one per stage of the build:
+`esp_idf_firmware(name, chip, srcs, sdkconfig)` (the public macro in `esp_idf/defs.bzl`) has two
+build paths behind one API and one provider. With a project `sdkconfig` it takes the **source
+path**: ESP-IDF's own CMake build of the sources. Without `sdkconfig` it takes the **prebuilt
+path**: a native link against Espressif's prebuilt ESP-IDF v6.1.1 libraries. Both paths return
+`EspIdfFirmwareInfo`, so flash, monitor and QEMU do not know which path built the firmware.
+
+### The source path
+
+The source path expands to five targets, one per stage of the build:
 
 1. **`esp_idf_toolchain_bundle`** (`esp_idf/private/toolchain_bundle.bzl`) — a rule-level
    transition to `//esp_idf/platforms:<chip>` that resolves `@bazel_tools//tools/cpp:toolchain_type`
@@ -127,6 +134,39 @@ to five targets, one per stage of the build:
 parity all consume the provider, never the build's file layout. The IDF source itself comes from
 the `esp_idf` module extension, which creates `@esp_idf_src` from the pinned v6.1.1 release zip
 (sha256 in `esp_idf/extensions.bzl`; `.git`, `docs`, `examples` and `**/test_apps` excluded).
+
+### The prebuilt path
+
+Without `sdkconfig` the macro expands to `esp_idf_prebuilt_build`
+(`esp_idf/private/prebuilt_build.bzl`): the app is a `cc_binary` compiled and linked with the
+chip's own gcc toolchain through `//esp_idf/platforms:<chip>` — no CMake, no IDF build tree.
+
+The libraries come from four repositories the `esp_idf` module extension creates
+(`@esp_idf_libs_esp32`, `@esp_idf_libs_esp32c3`, `@esp_idf_libs_esp32c6`, `@esp_idf_libs_esp32h2`),
+one per chip, each the arduino-esp32 4.0.0 `<chip>-libs-4.0.0.zip` pinned with `sha256`. Their
+BUILD files are **generated**: the `esp_idf_libs_repo` repository rule
+(`esp_idf/private/libs_repo.bzl`) downloads the package, reads its `flags/*` (includes, defines,
+C and C++ flags, linker scripts, archive list) and writes the BUILD file from
+`esp_idf/private/libs.BUILD.tpl` plus `libs_build_content(chip, flags)`
+(`esp_idf/private/libs_build.bzl`) — the pure generator that turns flag files into the
+`cc_library(name = "idf")` copts/linkopts and the `:ld_scripts` target. A version bump is a pin
+change, not a rewrite.
+
+The remaining outputs are ordinary Bazel actions on the chip toolchain's outputs:
+
+- the app `.bin` — `esptool elf2image` through `idf_python`, with the flash settings
+  (`EspIdfLibsSettingsInfo` from the generated `:settings` target,
+  `esp_idf/private/libs_settings.bzl`) the package's `sdkconfig` selects, written into the image
+  header the way the package's own lib-builder did;
+- the bootloader `.bin` — the packages ship `bin/bootloader_<mode>_<freq>.elf` (the generated
+  `:bootloader_elf` target); the rule takes the one the package's `sdkconfig` selects and
+  converts it with `esptool elf2image`;
+- the partition table `.bin` — `gen_esp32part` (through `idf_python`) over IDF's default
+  single-app table from `@esp_idf_src`;
+- `flash_args` at the chip's `bootloader_offset`, `0x8000` and `0x10000`, like the source path's.
+
+The path cannot take a custom `sdkconfig` (the configuration is the package's own) and does not
+support managed components.
 
 ### Flash and monitor
 
@@ -210,8 +250,9 @@ invocations (one per line) in `run_examples.modes`; without that file the defaul
 `cc` tags of its own — the chip toolchains it builds its four `platform_binary` ELFs with are
 `bazel_esp_idf`'s, resolved through the hub. It repeats the `rules_foreign_cc` `tools` tags and
 registers the hub from its root, as every consumer that wants host/exec builds does
-(see *Toolchains and Python* above). `examples/esp_idf_legacy` keeps its own gcc 14.4 `cc` tags
-and does not depend on `bazel_esp_idf`.
+(see *Toolchains and Python* above). `examples/hello_esp32` builds one `main/hello.c` two ways —
+the source path (`:hello_esp32_src`) and the prebuilt path (`:hello_esp32_pre`) — and boots both
+in QEMU.
 
 ### CI
 

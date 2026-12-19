@@ -24,9 +24,11 @@ The module declares, in its own `MODULE.bazel`:
   and the `@bazel_esp_idf//esp_idf/private:idf_python` launcher every IDF Python tool runs
   through;
 - the pinned **CMake 4.0.7 and ninja 1.12.1** of the source-path build (via `rules_foreign_cc`); and
-- the **`esp_idf_firmware` rule**, which runs ESP-IDF v6.1.1's own CMake build of your sources and
-  produces the app `.bin`, the ELF, the bootloader, the partition table and the flash offsets —
-  no host git, Python, cmake, ninja or compiler; and
+- the **`esp_idf_firmware` rule**, with two build paths behind one API: with a project
+  `sdkconfig` it runs ESP-IDF v6.1.1's own CMake build of your sources; without one it links
+  natively against Espressif's prebuilt ESP-IDF v6.1.1 libraries (arduino-esp32 4.0.0). Either
+  way it produces the app `.bin`, the ELF, the bootloader, the partition table and the flash
+  offsets — no host git, Python, cmake, ninja or compiler; and
 - the **`esp_idf_qemu_test` rule**, which boots a firmware in Espressif's QEMU — built from source
   with hermetic dependencies, no host library — and passes when the expected UART lines appear in
   order; and
@@ -108,6 +110,22 @@ esp_idf_firmware(
 # :hello_esp32_src.elf      the application ELF
 ```
 
+Without the `sdkconfig` attribute the firmware takes the prebuilt path: the app is linked
+natively against Espressif's prebuilt ESP-IDF v6.1.1 libraries of the chip
+(arduino-esp32 4.0.0), fast and incremental — same outputs, same provider:
+
+```python
+# BUILD.bazel
+esp_idf_firmware(
+    name = "hello_esp32_pre",
+    srcs = ["main/hello.c"],
+    chip = "esp32",                   # no sdkconfig — the prebuilt path
+)
+```
+
+The prebuilt path cannot take a custom `sdkconfig` (the configuration is the package's own) and
+does not support managed components — pass an `sdkconfig` for the source path.
+
 And prove it boots, with a QEMU boot test:
 
 ```python
@@ -127,14 +145,13 @@ esp_idf_qemu_test(
 
 The working consumer is [`examples/toolchains`](examples/toolchains/): a plain-C `cc_binary` (no
 IDF) linked for each of the four chip platforms, checked through ELF-machine tests. The working
-firmware example is [`examples/hello_esp32`](examples/hello_esp32/): an `esp_idf_firmware` build
-with its byte-level checks and a `boot_test` that boots the image in QEMU.
+firmware example is [`examples/hello_esp32`](examples/hello_esp32/): one `main/hello.c` built two
+ways — the source path (`:hello_esp32_src`) and the prebuilt path (`:hello_esp32_pre`) — with
+byte-level checks and a QEMU boot test for each.
 
 ## Examples
 
-`examples/esp_idf_legacy` is the ESP-IDF 5.5 example that moved here from `bazel_cc_hermetic`,
-with its history; it declares its own gcc 14.4 `cc` tags and does not depend on
-`bazel_esp_idf`. Run either example with:
+Run an example with:
 
 ```sh
 tests/run_examples.sh <example>
