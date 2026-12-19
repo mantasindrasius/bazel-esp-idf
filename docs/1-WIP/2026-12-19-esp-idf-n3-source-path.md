@@ -348,7 +348,7 @@ re-run scope.
 ## Stack Context
 
 **Stack**: bazel_esp_idf · slug **`#esp-idf`** — this PR is **3 of 10** · [#4](https://github.com/mantasindrasius/bazel-esp-idf/pull/4)
-**Branch**: `pr-3-esp-idf` · **Base**: `pr-2-esp-idf`
+**Branch**: `pr-3-esp-idf` · **Base**: `main` (the PR was repointed when pr-2-esp-idf squash-merged; recorded by the Green rebase, 2026-12-19)
 **Successor**: `pr-4-esp-idf`. This PR's own GitHub URL is recorded here after submit.
 **Kind**: feature · behaviour-adds — the `Type` from the header
 **Workflow**: preset `feature` · planned by `/plan-red` · pass-2 = stubs for the owned surface + failing tests — the rows themselves are this changeset's `## Workflow`
