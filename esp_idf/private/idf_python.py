@@ -6,6 +6,7 @@ runtime already implies. This launcher reproduces the interpreter's argument han
 the py_binary runtime; the packages it can import are the idf_pip dependencies of MODULE.bazel.
 """
 
+import os
 import runpy
 import sys
 
@@ -32,6 +33,12 @@ def _run_code(code, argv):
 
 def _run_script(script, argv):
     sys.argv = [script] + argv
+    # `python script.py` puts the script's directory on sys.path; runpy.run_path
+    # does not. ESP-IDF's tools import sibling modules of their own directory
+    # (gen_esp32part, ldgen, ...), so reproduce the interpreter here.
+    script_dir = os.path.dirname(os.path.abspath(script))
+    if script_dir not in sys.path:
+        sys.path.insert(0, script_dir)
     runpy.run_path(script, run_name="__main__")
 
 

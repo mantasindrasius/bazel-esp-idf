@@ -23,9 +23,13 @@ The module declares, in its own `MODULE.bazel`:
 - a **hermetic Python 3.12** with the IDF v6.1.1 requirements, one fully hashed lock per host,
   and the `@bazel_esp_idf//esp_idf/private:idf_python` launcher every IDF Python tool runs
   through;
-- the pinned **CMake 4.0.7 and ninja 1.12.1** of the source-path build (via `rules_foreign_cc`).
+- the pinned **CMake 4.0.7 and ninja 1.12.1** of the source-path build (via `rules_foreign_cc`); and
+- the **`esp_idf_firmware` rule**, which runs ESP-IDF v6.1.1's own CMake build of your sources and
+  produces the app `.bin`, the ELF, the bootloader, the partition table and the flash offsets —
+  no host git, Python, cmake, ninja or compiler.
 
-Feature docs: [`docs/features/toolchains.md`](docs/features/toolchains.md).
+Feature docs: [`docs/features/toolchains.md`](docs/features/toolchains.md),
+[`docs/features/firmware.md`](docs/features/firmware.md).
 
 ## Consumer setup
 
@@ -70,6 +74,23 @@ platform_binary(
     platform = "@bazel_esp_idf//esp_idf/platforms:esp32",
     ...
 )
+```
+
+And build ESP-IDF firmware with its own CMake build:
+
+```python
+# BUILD.bazel
+load("@bazel_esp_idf//esp_idf:defs.bzl", "esp_idf_firmware")
+
+esp_idf_firmware(
+    name = "hello_esp32_src",
+    srcs = ["main/hello.c"],          # your "main" component
+    chip = "esp32",
+    sdkconfig = "sdkconfig.defaults", # a project sdkconfig defaults file
+)
+
+# :hello_esp32_src          the .bin files (app, bootloader, partition table)
+# :hello_esp32_src.elf      the application ELF
 ```
 
 The working consumer is [`examples/toolchains`](examples/toolchains/): a plain-C `cc_binary` (no

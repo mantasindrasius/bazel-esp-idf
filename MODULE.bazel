@@ -258,3 +258,7 @@ tools.ninja(
 tools.make(mode = "noop")
 tools.m4(mode = "noop")
 tools.pkgconfig(mode = "noop")
+
+# The ESP-IDF source of the source path.
+esp_idf = use_extension("//esp_idf:extensions.bzl", "esp_idf")
+use_repo(esp_idf, "esp_idf_src")

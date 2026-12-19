@@ -1,0 +1,54 @@
+module(name = "example_hello_esp32")
+
+# A consumer of bazel_esp_idf: it declares no cc tags of its own. The chip toolchains come from
+# bazel_esp_idf.
+bazel_dep(name = "bazel_esp_idf", version = "0.0.0")
+local_path_override(
+    module_name = "bazel_esp_idf",
+    path = "../..",
+)
+
+# An override takes effect in the root module only, so the example pins bazel_cc_hermetic itself.
+bazel_dep(name = "bazel_cc_hermetic", version = "0.0.0")
+git_override(
+    module_name = "bazel_cc_hermetic",
+    commit = "b7d08c050f69ff80b3ee66dc7b5e1ef5fdaa93e2",
+    remote = "https://github.com/mantasindrasius/bazel-cc-hermetic.git",
+)
+
+bazel_dep(name = "platforms", version = "1.1.0")
+bazel_dep(name = "rules_foreign_cc", version = "0.17.0")
+bazel_dep(name = "rules_python", version = "2.5.0")
+bazel_dep(name = "rules_shell", version = "0.10.0")
+
+# The Python toolchain bazel_esp_idf declares: a non-root module's registration is ignored, so
+# the example registers it from the root for the idf_python launcher's venv to resolve.
+python = use_extension("@rules_python//python/extensions:python.bzl", "python")
+python.toolchain(python_version = "3.12")
+use_repo(python, "python_3_12")
+
+register_toolchains("@python_3_12//:all")
+
+# The example repeats bazel_esp_idf's rules_foreign_cc tools tags: a tools tag of a non-root
+# module shares the spoke repositories but never registers a toolchain, so without the root's
+# own tags the rules_foreign_cc defaults would win — cmake 3.31.12 instead of the pinned binary
+# 4.0.7, and make/m4/ninja built from source. The root's tags suppress the matching defaults.
+tools = use_extension("@rules_foreign_cc//foreign_cc:extensions.bzl", "tools")
+tools.cmake(
+    mode = "binary",
+    version = "4.0.7",
+)
+tools.ninja(
+    mode = "binary",
+    version = "1.12.1",
+)
+tools.make(mode = "noop")
+tools.m4(mode = "noop")
+tools.pkgconfig(mode = "noop")
+
+# The example registers bazel_esp_idf's hub toolchains from the root. This use contributes no cc
+# tags of its own — the chip toolchains are still bazel_esp_idf's.
+cc = use_extension("@bazel_cc_hermetic//cc:extensions.bzl", "cc")
+use_repo(cc, "cc_toolchains")
+
+register_toolchains("@cc_toolchains//:all")

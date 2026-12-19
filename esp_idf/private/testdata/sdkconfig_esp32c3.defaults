@@ -1,0 +1,3 @@
+# A project sdkconfig for another chip.
+CONFIG_IDF_TARGET="esp32c3"
+CONFIG_LOG_DEFAULT_LEVEL_INFO=y

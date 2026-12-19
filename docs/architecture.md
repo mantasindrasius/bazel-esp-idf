@@ -55,7 +55,10 @@ Python comes from `rules_python` 2.5.0: a 3.12 toolchain and a `pip.parse` hub `
 from one fully hashed lock per host platform (the packages of IDF v6.1.1's
 `requirements.core.txt` resolved against IDF's `espidf.constraints.v6.1.txt`; regenerated with
 `esp_idf/python/update_locks.sh`, whose `--check` runs as a CI step). Every IDF Python tool runs
-through `//esp_idf/private:idf_python`, a launcher over the hermetic interpreter.
+through `//esp_idf/private:idf_python`, a launcher over the hermetic interpreter. In script mode
+(`idf_python <script.py>`) the launcher prepends the script's directory to `sys.path` — CPython
+does this for `python script.py`, but `runpy.run_path` does not — so IDF's tools can import their
+siblings (`gen_esp32part`, `ldgen`, ...); `-m` and `-c` mode are unaffected.
 
 The `tools` tags of `rules_foreign_cc` 0.17.0 (cmake 4.0.7 binary, ninja 1.12.1 binary,
 make/m4/pkgconfig noop) are declared here for this module's own builds, but a non-root tag never
@@ -66,6 +69,59 @@ also registers the hub from its root (`use_repo(cc, "cc_toolchains")` +
 `register_toolchains("@cc_toolchains//:all")`) so those registrations precede `rules_cc`'s
 autoconf fallback; the consumer-facing contract is in
 [`docs/features/toolchains.md`](features/toolchains.md).
+
+## Firmware: the source path
+
+`esp_idf_firmware(name, chip, srcs, sdkconfig)` (the public macro in `esp_idf/defs.bzl`) expands
+to five targets, one per stage of the build:
+
+1. **`esp_idf_toolchain_bundle`** (`esp_idf/private/toolchain_bundle.bzl`) — a rule-level
+   transition to `//esp_idf/platforms:<chip>` that resolves `@bazel_tools//tools/cpp:toolchain_type`
+   there and returns `EspIdfToolchainBundleInfo`: the exec-root-relative `bin_dir` of the chip
+   compiler (from the toolchain's `<tool_prefix>gcc` `File`, never an `external/<repo>` string)
+   and the tool prefix.
+2. **`esp_idf_project_tree`** (`esp_idf/private/project.bzl`) — declares the project's files under
+   one common directory: a top `CMakeLists.txt` (`cmake_minimum_required(VERSION 3.16)` +
+   `include($ENV{IDF_PATH}/tools/cmake/project.cmake)` + `project(<name>)`), `main/` with the
+   `srcs` and a generated `idf_component_register`, and `sdkconfig.defaults` with
+   `CONFIG_APP_REPRODUCIBLE_BUILD=y` and `CONFIG_IDF_TARGET="<chip>"` appended. The files are
+   declared individually, not as one TreeArtifact, so `rules_foreign_cc`'s `detect_root` finds the
+   project root.
+3. **The sdkconfig target check** (`esp_idf/private/sdkconfig_target_check.sh`) — an action that
+   fails the build before CMake runs when the project sdkconfig names a target other than `chip`;
+   the message names both values. sdkconfig contents are not visible at analysis, which is why the
+   check is an action (its stamp is a `build_data` input of the CMake action).
+4. **`esp_idf_source_build`** (`esp_idf/private/source_build.bzl`) — the build itself: one opaque
+   `rules_foreign_cc` `cmake()` action. It runs in the **host configuration** because
+   `rules_foreign_cc` 0.17.0 fails for an xtensa or riscv32 target platform
+   ("target_arch is unknown"); the chip compiler reaches it only through the action's `PATH` —
+   IDF's `toolchain-<chip>.cmake` picks `xtensa-esp32-elf-gcc` by name. The host zig toolchain's
+   values that `rules_foreign_cc` fills into the CMake cache are cleared (`CMAKE_AR`,
+   `CMAKE_RANLIB`, the `CMAKE_*_FLAGS` and `CMAKE_*_LINKER_FLAGS` entries), because they break the
+   chip compiler, and the dynconfig gcc drivers run through wrapper scripts that set
+   `GCC_EXEC_PREFIX` (they otherwise resolve their install prefix to the build machine's absolute
+   path). The action's `PATH` is a per-chip shim directory (`source_path_shim_<chip>` in
+   `esp_idf/private`) — a `git` that exits 1 (IDF must never see host git), the pinned ninja (the
+   bootloader is an ExternalProject and finds ninja only through `PATH`), the compiler's bin
+   directory — followed by `/usr/bin:/bin`. Its environment carries `IDF_PATH` (a relative symlink
+   into `@esp_idf_src`, computed from `Label`s — never a hardcoded `external/<repo>` path),
+   `IDF_COMPONENT_MANAGER=0`, `IDF_SKIP_CHECK_SUBMODULES=1`, `IDF_VER=v6.1.1` and `PYTHON` (the
+   hermetic `idf_python` launcher, with `PYTHON_DEPS_CHECKED=1`), and pins `SDKCONFIG` into the
+   build tree (IDF would otherwise write the generated sdkconfig into the project tree, another
+   rule's read-only output). A `postfix_script` copies `<name>.elf`, `<name>.bin`,
+   `bootloader/bootloader.bin`, `partition_table/partition-table.bin` and `flasher_args.json` out
+   of the build tree, spelled `$$BUILD_TMPDIR` / `$$INSTALLDIR` — the forms that survive both
+   Bazel's make expansion and bash.
+5. **`esp_idf_firmware_info`** — an action converts `flasher_args.json` into `flash_args.json`
+   (decimal offsets, image names) through `idf_python`, and the rule returns
+   `EspIdfFirmwareInfo`. The provider's `flash_args` dict maps the default single-app table's
+   offsets (the chip's `bootloader_offset`, 0x8000, 0x10000) to the images; the converted
+   `flash_args.json` is the ground truth for real offsets.
+
+`EspIdfFirmwareInfo` is the one contract the later features read: flash, QEMU boot tests and
+parity all consume the provider, never the build's file layout. The IDF source itself comes from
+the `esp_idf` module extension, which creates `@esp_idf_src` from the pinned v6.1.1 release zip
+(sha256 in `esp_idf/extensions.bzl`; `.git`, `docs`, `examples` and `**/test_apps` excluded).
 
 ### Example workspaces
 
