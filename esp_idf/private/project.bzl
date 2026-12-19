@@ -173,6 +173,7 @@ def _esp_idf_project_tree_impl(ctx):
         command += " && " + ("printf 'CONFIG_PARTITION_TABLE_CUSTOM=y\\n' >> \"$2\" && " +
                              "printf 'CONFIG_PARTITION_TABLE_CUSTOM_FILENAME=\"%s\"\\n' \"$4\" >> \"$2\"")
         arguments.append(ctx.file.partitions.basename)
+
         # The CSV joins the project tree under the tree root, under the name the sdkconfig names.
         csv = ctx.actions.declare_file(prefix + ctx.file.partitions.basename)
         ctx.actions.symlink(output = csv, target_file = ctx.file.partitions)

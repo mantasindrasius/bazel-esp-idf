@@ -19,23 +19,23 @@
   - [x] Run acceptance tests (verify they fail)
   - [x] TDD Red — write failing unit/integration tests
   - [x] Tests committed with the changeset
-- [wf 3] ⬜ `/green #glm` Green — implement until every red test passes ·
-  - [ ] `esp_idf/private/component.bzl`: `esp_idf_component(name, srcs, hdrs, includes, requires, priv_requires, deps)` returns `EspIdfComponentInfo` and, on the prebuilt path, a `CcInfo` (a `cc_library` on the chip toolchain); exported from `esp_idf/defs.bzl`
-  - [ ] Source path: `esp_idf_project_tree` puts each component under `components/<name>/` with a generated `CMakeLists.txt` that calls `idf_component_register(SRCS … INCLUDE_DIRS … REQUIRES … PRIV_REQUIRES …)`; `deps` become `REQUIRES` of the component names
-  - [ ] `esp_idf/private/components_lock.bzl`: `parse_dependencies_lock(content)` returns one entry per locked registry component (name, version, registry URL, hash); it never resolves a version
-  - [ ] `esp_idf/extensions.bzl`: tag `esp_idf.components(manifest, lock)`; one repo per locked component, downloaded from the lock's registry URL and checked against the lock's hash; hub `@idf_components` with `//espressif__<name>` targets
-  - [ ] `esp_idf_firmware` attributes `components`, `managed_components`, `partitions`; managed components go into the CMake project as local components (`IDF_COMPONENT_MANAGER=0` stays)
-  - [ ] Managed components on a firmware without `sdkconfig` fail in the **analysis** phase of the prebuilt firmware rule with a message that contains `add an sdkconfig`
-  - [ ] `partitions` on both paths: prebuilt runs `gen_esp32part` on the CSV; source path adds `CONFIG_PARTITION_TABLE_CUSTOM=y` and `CONFIG_PARTITION_TABLE_CUSTOM_FILENAME` to the effective sdkconfig and puts the CSV into the project
-  - [ ] `esp_idf/private/update_components.sh` + `//esp_idf:update_components` (`bazel run`): runs the hermetic `idf_component_manager` from `idf_pip` to refresh a `dependencies.lock` in the caller's workspace
-  - [ ] `examples/components/`: local component `blink_led` (`requires = ["driver"]`), firmware on both paths, managed `espressif/led_strip` on the source path, `partitions.csv` with a 2 MB factory app, `MODULE.bazel` with its own `git_override(bazel_cc_hermetic)` and `esp_idf.components(...)`
-  - [ ] Acceptance: `//esp_idf/tests:managed_components_need_sdkconfig_test` passes
-  - [ ] Acceptance: `//esp_idf/tests:components_lock_test` passes
-  - [ ] Acceptance: `examples/components` `//:components_src_symbols_test` passes
-  - [ ] Acceptance: `examples/components` `//:components_pre_symbols_test` passes
-  - [ ] Acceptance: `examples/components` `//:managed_led_strip_symbols_test` passes
-  - [ ] Acceptance: `examples/components` `//:partition_table_test` passes
-  - [ ] Acceptance: `examples/components` `//:boot_test` passes
+- [wf 3] ✅ 2026-12-19 `/green` Green — implement until every red test passes · 7/7 green @ `2ec8b4a` (the green work landed in `8826a79` → `7c25a09` → `2ec8b4a`, format fixes after) · the two root tests (lock parser, Review Focus 5) and the 5 examples/components tests all pass
+  - [x] `esp_idf/private/component.bzl`: `esp_idf_component(name, srcs, hdrs, includes, requires, priv_requires, deps)` returns `EspIdfComponentInfo` and, on the prebuilt path, a `CcInfo` (a `cc_library` on the chip toolchain); exported from `esp_idf/defs.bzl`
+  - [x] Source path: `esp_idf_project_tree` puts each component under `components/<name>/` with a generated `CMakeLists.txt` that calls `idf_component_register(SRCS … INCLUDE_DIRS … REQUIRES … PRIV_REQUIRES …)`; `deps` become `REQUIRES` of the component names
+  - [x] `esp_idf/private/components_lock.bzl`: `parse_dependencies_lock(content)` returns one entry per locked registry component (name, version, registry URL, hash); it never resolves a version
+  - [x] `esp_idf/extensions.bzl`: tag `esp_idf.components(manifest, lock)`; one repo per locked component, downloaded from the lock's registry URL and checked against the lock's hash; hub `@idf_components` with `//espressif__<name>` targets
+  - [x] `esp_idf_firmware` attributes `components`, `managed_components`, `partitions`; managed components go into the CMake project as local components (`IDF_COMPONENT_MANAGER=0` stays)
+  - [x] Managed components on a firmware without `sdkconfig` fail in the **analysis** phase of the prebuilt firmware rule with a message that contains `add an sdkconfig`
+  - [x] `partitions` on both paths: prebuilt runs `gen_esp32part` on the CSV; source path adds `CONFIG_PARTITION_TABLE_CUSTOM=y` and `CONFIG_PARTITION_TABLE_CUSTOM_FILENAME` to the effective sdkconfig and puts the CSV into the project
+  - [x] `esp_idf/private/update_components.sh` + `//esp_idf:update_components` (`bazel run`): runs the hermetic `idf_component_manager` from `idf_pip` to refresh a `dependencies.lock` in the caller's workspace
+  - [x] `examples/components/`: local component `blink_led` (`requires = ["driver"]`), firmware on both paths, managed `espressif/led_strip` on the source path, `partitions.csv` with a 2 MB factory app, `MODULE.bazel` with its own `git_override(bazel_cc_hermetic)` and `esp_idf.components(...)`
+  - [x] Acceptance: `//esp_idf/tests:managed_components_need_sdkconfig_test` passes
+  - [x] Acceptance: `//esp_idf/tests:components_lock_test` passes
+  - [x] Acceptance: `examples/components` `//:components_src_symbols_test` passes
+  - [x] Acceptance: `examples/components` `//:components_pre_symbols_test` passes
+  - [x] Acceptance: `examples/components` `//:managed_led_strip_symbols_test` passes
+  - [x] Acceptance: `examples/components` `//:partition_table_test` passes
+  - [x] Acceptance: `examples/components` `//:boot_test` passes
 - [wf 4] ⬜ `/pr-wrap #glm` Wrap — validate, clean up, verification, docs, then open the PR ready ·
   - [ ] Verification executed — result recorded
   - [ ] `docs/features/components.md` — create it from the PRD: `esp_idf_component`, managed components (source path only), the lock refresh command
@@ -54,6 +54,10 @@ Full codebase exploration that grounded this plan:
 State A below is distilled from that file. Do not duplicate grep traces or file dumps here.
 
 ## Prerequisites
+
+*(Both tables below were empty at planning time — nothing to reconcile. Outcome: no deferred-work
+records existed to resolve, and the green work created none: no `docs/todo/` or
+`docs/code-issues/` entries were needed, and no planned scope was deferred.)*
 
 ### Deferred TODOs
 
@@ -203,7 +207,11 @@ no CMake-to-Bazel translator, so managed components there are refused, not half-
 - Edge cases: the lock parser leaves out the `idf` entry and names the repo `espressif__led_strip`;
   Review Focus 5's message must contain both "managed_components work on the source path only" and "add an sdkconfig".
 - `bazel build //...` in the root passes with the stubs.
-**After:** all 7 tests pass; `bazel build //...` in the root stays green.
+**After:** all 7 tests pass; `bazel build //...` in the root stays green. Re-run 2026-12-19 at the
+end of the Green row (`2ec8b4a` + format fixes): root `bazel --nohome_rc build //...` passes,
+`bazel --nohome_rc test //...` passes (12/12), `tests/run_examples.sh components` passes (5/5) and
+`tests/run_examples.sh hello_esp32` passes (10/10 — the shared rule code `project.bzl` and
+`prebuilt_build.bzl` did not move the defaults).
 
 ## Testing Plan
 
@@ -276,9 +284,32 @@ URL, hash per component; the `idf` pseudo-dependency is skipped; a component wit
   (a Starlark unit test cannot read a file); Review Focus 5 is
   `//esp_idf/tests:managed_components_need_sdkconfig_test` in a new `firmware_analysis_test.bzl`.
   `examples/components` pins `espressif/led_strip` 3.1.1 with its registry `component_hash`
-  (`027f68f2…fce9`, read from the component registry API on 2026-12-19); the lock has no
-  `manifest_hash` yet — the Green row regenerates it with `bazel run //esp_idf:update_components`.
-  The hub stub is empty, so 4 of the 5 example tests stop at analysis until Green.
+  (`027f68f2…fce9`, read from the component registry API on 2026-12-19).
+- **Green: the extension takes a `sha256s` attribute, decided without review.** The lock's
+  `component_hash` is the Component Manager's *directory* hash (sha256 over each file's path and
+  content hash), not the registry archive's sha256 — a Bazel repository rule cannot recompute it.
+  AGENTS.md requires every downloaded archive to be pinned, so the tag grew
+  `sha256s = {"espressif/led_strip": "47dc5e64…"}` (the archive's sha256, read once from the
+  registry). The repository rule cross-checks the registry's API record for the locked version
+  against the lock's `component_hash` before downloading, so the lock, the registry and the pinned
+  archive bytes all agree. A locked component without a recorded sha256 fails with a message
+  naming it — never silently downloaded.
+- **Green: the example's `bazel_cc_hermetic` pin is `b7d08c0`, decided without review.** The red
+  step inherited `c924475` from pr-7's line; that tree's `cc` extension refuses cc tags from a
+  non-root module, so the example workspace did not even load. `b7d08c0` is the pin every other
+  example and the root use (the H1 library-module registration merge commit).
+- **Green: the example's MODULE registers what every consumer workspace needs, decided without
+  review.** The red step's MODULE had only the deps and the `components` tag; the Python
+  toolchain, the rules_foreign_cc tools tags and the cc toolchains were unregistered, which broke
+  `idf_python`'s wheel resolution and the pinned cmake. Mirrors `hello_esp32`'s MODULE.
+- **Green: the RF5 test firmware gained a minimal `app_main`, decided without review.** The red
+  step's `srcs = []` assumed the prebuilt path's stub; this branch's base has the real prebuilt
+  link (pr-6 green), and the analysistest's mutated build links the app, which the libs' startup
+  task fails without `app_main`. `esp_idf/tests/testdata/fake_app_main.c` (4 lines) answers it.
+- **Green: the lock was regenerated with `bazel run //esp_idf:update_components`.**
+  `examples/components/dependencies.lock` now carries the `manifest_hash`, lock format 3.0.0 and
+  the Component Manager's refreshed metadata — the same led_strip 3.1.1 (`component_hash` and
+  archive unchanged), and all 5 example tests pass against it.
 - **Complexity 5 is a boundary warning.** Components, managed components and partitions share one
   seam: what goes into the CMake project tree and the prebuilt link besides `main`. Splitting them
   would make two nodes edit `project.bzl` and the macro back to back. Kept as one node; the

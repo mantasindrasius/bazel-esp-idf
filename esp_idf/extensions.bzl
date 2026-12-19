@@ -138,6 +138,7 @@ def _idf_component_repo_impl(rctx):
              ))
     rctx.download_and_extract(url = entry["url"], sha256 = rctx.attr.sha256)
     rctx.delete("version.json")
+
     # The anchor the source path's project tree uses to find the archive root of the extracted
     # component (the same pattern as @esp_idf_src//:IDF_ROOT).
     rctx.file("IDF_COMPONENT_ROOT", "")
@@ -225,10 +226,10 @@ _components = tag_class(
         "sha256s": attr.string_dict(
             default = {},
             doc = "The sha256 of every locked component's registry archive, keyed by the " +
-                "component name as the lock spells it (for example " +
-                "\"espressif/led_strip\"). The lock's component_hash pins the component's " +
-                "files, but it is the Component Manager's directory hash — the archive pin " +
-                "for Bazel's downloader must be recorded here.",
+                  "component name as the lock spells it (for example " +
+                  "\"espressif/led_strip\"). The lock's component_hash pins the component's " +
+                  "files, but it is the Component Manager's directory hash — the archive pin " +
+                  "for Bazel's downloader must be recorded here.",
         ),
     },
     doc = "IDF Component Manager dependencies, pinned by a lock; creates the hub @idf_components.",

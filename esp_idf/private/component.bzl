@@ -14,8 +14,8 @@ files, the source path registers them with CMake), so the rule only carries
 what both paths read.
 """
 
-load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("@rules_cc//cc:cc_library.bzl", "cc_library")
+load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 
 EspIdfComponentInfo = provider(
     doc = "A local ESP-IDF component: what `idf_component_register` gets on the source path, and the cc_library inputs on the prebuilt path.",
