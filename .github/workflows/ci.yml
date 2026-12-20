@@ -174,10 +174,15 @@ jobs:
           # are linked into every prebuilt-path firmware. A path of the build machine
           # itself always carries one of the markers above.
           markers='/execroot/|/sandbox/|linux-sandbox|bazel-out|/tmp/bazel|_bazel_|/usr/include'
-          files=$(find -L examples -path '*/bazel-bin/*' -type f \( -name '*.elf' -o -name '*.bin' \))
-          [ -n "$files" ] || { echo "FAIL: the build produced no .elf or .bin"; exit 1; }
+          # Prune the module extensions' trees: examples/<x>/bazel-<x>/external/…
+          # symlinks loop back into the repository and find -L cannot follow them.
+          found=$(mktemp)
+          find -L examples \( -path '*/external/*' -prune \) -o \
+            -path '*/bazel-bin/*' -type f \( -name '*.elf' -o -name '*.bin' \) -print \
+            > "$found" || true
+          [ -s "$found" ] || { echo "FAIL: the build produced no .elf or .bin"; exit 1; }
           bad=0
-          for f in $files; do
+          while IFS= read -r f; do
             hits=$(strings "$f" | { grep -E "$markers" || true; } | head -3)
             wshits=$(strings "$f" | { grep -F "$ws" || true; } | head -3)
             if [ -n "$hits" ] || [ -n "$wshits" ]; then
@@ -185,9 +190,10 @@ jobs:
               printf '%s\n%s\n' "$hits" "$wshits" >&2
               bad=1
             fi
-          done
+          done < "$found"
           [ "$bad" -eq 0 ] || exit 1
-          echo "ok: no host path in $(printf '%s\n' "$files" | wc -l) outputs"
+          echo "ok: no host path in $(wc -l < "$found") outputs"
+          rm -f "$found"
 
       - name: The build needs no host tools (stripped PATH)
         run: tests/source_build_stripped_path.sh
