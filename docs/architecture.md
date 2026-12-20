@@ -313,14 +313,49 @@ fail at analysis naming the chip.
 
 ### CI
 
-`.github/workflows/ci.yml` runs on Linux x86_64 for `main`, ready-for-review PRs and manual
-dispatch:
+`.github/workflows/ci.yml` runs on Linux x86_64 and Linux arm64 (`ubuntu-latest`,
+`ubuntu-24.04-arm`) for `main`, ready-for-review PRs and manual dispatch. macOS arm64 is not yet
+supported for the CI matrix's QEMU/source-path leg — the shim work and the open blocker are
+tracked in `docs/todo/2026-12-20-esp-idf-macos-arm64-qemu-source-build.md`.
 
-- `root (build + test)` — `bazel build //...` and `bazel test //...` in the root module;
+Whether a run executes the build checks is decided by a `gate` job that always runs and reads the
+PR's **current** draft state from the API: a `pull_request` payload's `draft` field is a snapshot,
+and the run created at the ready transition could carry `draft: true` and skip every job. Each
+build job gates on `needs.gate.outputs.build`; drafts run no build checks, and
+`.github/workflows/forcebuild.yml` starts them on a `#forcebuild` PR comment (it dispatches
+`ci.yml` and `parity.yml`).
+
+- `root (<os>)` — `bazel build //...` and `bazel test //...` in the root module, per runner;
+- `hermeticity` — every example builds with `--repo_env=BAZEL_DO_NOT_DETECT_CPP_TOOLCHAIN=1`, no
+  produced `.elf`/`.bin` embeds a build-machine path (`strings` over every output, checking the
+  build-path markers plus `/usr/include` and the checked-out tree; bare `/home/` and `/Users/`
+  are not checked because ESP-IDF's prebuilt archives embed the build machines' own home paths),
+  the stripped-`PATH` build passes (`tests/source_build_stripped_path.sh`) and the rebuild-scope
+  check passes (`tests/source_build_rebuild_scope.sh`);
 - `discover examples` — one entry per `examples/*/MODULE.bazel`, so a new example workspace
   becomes its own check with no workflow edit;
-- `example (<name>)` — `tests/run_examples.sh <name>` for each discovered example, in all of its
-  modes.
+- `example (<name>, <os>)` — `tests/run_examples.sh <name>` for each discovered example on each
+  runner, in all of its modes; the Linux x86_64 `hello_esp32` job also uploads the source-path
+  images (`app.elf`, `app.bin`, `bootloader.bin`, `partition-table.bin`) as the `hello_esp32_src`
+  artifact — parity evidence for a failing check, consumed by nothing.
 
-Bazelisk is installed from a sha256-pinned release. Draft PRs run no build checks;
-`.github/workflows/forcebuild.yml` starts them on a `#forcebuild` PR comment.
+`.github/workflows/parity.yml` proves the source path against the reference build: one job builds
+`examples/hello_esp32`'s `:hello_esp32_src` with Bazel, another builds the same `main/hello.c`
+with the same `sdkconfig.defaults` (plus the forced `CONFIG_APP_REPRODUCIBLE_BUILD=y`) through a
+minimal CMake project named after the firmware target — the name lands in the image's app
+description — with `idf.py` in the `espressif/idf:v6.1.1` container (`IDF_COMPONENT_MANAGER=0`:
+the minimal project fetches nothing), then `scripts/compare_parity.sh` compares the images. The
+source path's output is **byte-identical** to idf.py's (`app.bin`, `bootloader.bin`,
+`partition-table.bin` — sha256 recorded in the job log). The parity is a property of the rules:
+the source-path CMake invocation passes no `CMAKE_BUILD_TYPE` (rules_foreign_cc would derive
+Release from the exec configuration, and NDEBUG would compile out the assertions behind
+`ESP_ERROR_CHECK` and FreeRTOS's stack checks, dropping `esp_err.o` and `stack_check.o` from the
+image), and ldgen's archive inspection runs the chip toolchain's own `objdump` through the PATH
+shim of `esp_idf/private/source_build.bzl` (through the `esp_idf_toolchain_bundle` Label) — never
+`/usr/bin/objdump`, which reads no xtensa ELF.
+
+Bazelisk is installed from a sha256-pinned release, matched per runner OS and arch; the Bazel
+repository cache keys include the runner arch (the two Linux arches need different toolchain
+archives). The `idf_pip` hub in `MODULE.bazel` pins `pip.parse`'s `target_platforms` to all three
+hosts (`linux_x86_64`, `linux_aarch64`, `osx_aarch64`), so the hub resolves wheels no matter which
+host evaluates the module.
