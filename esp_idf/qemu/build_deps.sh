@@ -235,17 +235,22 @@ case "$target" in
   # getxattr probe fails and meson errors out; QEMU uses no gio xattrs.
   # It also misses Apple's arpa/nameser.h and resolv.h, which glib's gio
   # includes through gnetworking.h; the resolver symbols themselves
-  # (res_query, dn_expand) are in zig's libSystem.tbd, and gio declares the
-  # API it uses itself (gio/gthreadedresolver.c). Minimal shims satisfy the
-  # includes; they declare nothing that gio does not declare itself.
+  # (res_query, dn_expand, dn_skipname) are in zig's libSystem.tbd. glib
+  # carries the nameser definitions it needs for platforms without the
+  # header (its __BIONIC__ fallback in gio/gthreadedresolver.c) — the shim
+  # reuses exactly that block, so gio gets the API it was written against.
   mkdir -p "$work/darwin-shim/arpa"
-  cat > "$work/darwin-shim/arpa/nameser.h" <<'EOF'
-#ifndef QEMU_DARWIN_SHIM_ARPA_NAMESER_H
-#define QEMU_DARWIN_SHIM_ARPA_NAMESER_H
-#include <sys/types.h>
-#define C_IN 1
-#endif
-EOF
+  {
+    echo '#ifndef QEMU_DARWIN_SHIM_ARPA_NAMESER_H'
+    echo '#define QEMU_DARWIN_SHIM_ARPA_NAMESER_H'
+    echo '#include <sys/types.h>'
+    echo '#include <stdint.h>'
+    # The block between glib's __BIONIC__ guard and its #endif, guards stripped.
+    awk '/#if defined __BIONIC__/ {copy = 1; next}
+         /#endif \/\* __BIONIC__ \*\// {copy = 0}
+         copy' "$work/glib/gio/gthreadedresolver.c"
+    echo '#endif'
+  } > "$work/darwin-shim/arpa/nameser.h"
   cat > "$work/darwin-shim/arpa/nameser_compat.h" <<'EOF'
 #ifndef QEMU_DARWIN_SHIM_ARPA_NAMESER_COMPAT_H
 #define QEMU_DARWIN_SHIM_ARPA_NAMESER_COMPAT_H
