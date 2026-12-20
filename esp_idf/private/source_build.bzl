@@ -44,7 +44,7 @@ _IDF_ANCHOR = Label("@esp_idf_src//:IDF_ROOT")
 # path), which is wrong in the build sandbox. The wrapper scripts set it to the
 # compiler archive's lib/gcc directory before exec'ing the real driver; every
 # other tool of the archive (as, ld, ar, objcopy, ...) needs no prefix and is
-# reached through the bin directory on PATH.
+# symlinked into the shim under its own name.
 _DRIVERS = ("gcc", "g++", "c++")
 
 def _relpath(from_dir, to):
@@ -91,21 +91,31 @@ def _path_shim_impl(ctx):
     lines = [
         "cp \"$2\" \"$1/git\" && chmod +x \"$1/git\"",
         "cp \"$3\" \"$1/idf_python\" && chmod +x \"$1/idf_python\"",
+        # IDF's gdbinit.cmake runs a bare `python` off PATH (not ${PYTHON});
+        # without this entry that is the host's /usr/bin/python where one exists.
+        "cp \"$3\" \"$1/python\" && chmod +x \"$1/python\"",
         "ln -s \"{}\" \"$1/ninja\"".format(_relpath(tree.path, tool.path)),
         "ln -s \"{}\" \"$1/ccbin\"".format(_relpath(tree.path, bundle.bin_dir)),
-        # ldgen's archive inspection runs `objdump -h` (CMAKE_OBJDUMP) on the chip
-        # libraries; without this symlink CMake falls back to /usr/bin/objdump,
-        # which reads no ELF on macOS. The toolchain's own objdump, through the
-        # bundle's Label — never the host's.
-        "ln -s \"{}\" \"$1/objdump\"".format(
-            _relpath(tree.path, bundle.bin_dir + "/" + bundle.tool_prefix + "objdump"),
-        ),
     ]
     for f in ctx.attr.bundle[DefaultInfo].files.to_list():
         if f.dirname != bundle.bin_dir:
             continue
         suffix = f.basename[len(bundle.tool_prefix):] if f.basename.startswith(bundle.tool_prefix) else None
-        if suffix == None or not (suffix in _DRIVERS or suffix.startswith("gcc-")):
+        if suffix == None:
+            continue
+        if not (suffix in _DRIVERS or suffix.startswith("gcc-")):
+            # The archive's other tools (ar, ranlib, nm, objcopy, objdump, ld,
+            # ...) under their own prefixed names, beside the compiler: CMake
+            # looks for `<prefix>ar` and friends in the compiler's directory —
+            # this one — and otherwise takes the host's /usr/bin/ar, ranlib, nm,
+            # ld and objdump (on macOS Apple's, which read no ELF; ldgen's
+            # `objdump -h` of the chip libraries is CMAKE_OBJDUMP). A wrapper
+            # that execs the real path, not a symlink: on macOS the xtensa
+            # toolchain's per-chip tools are one dispatcher that picks the chip
+            # config from its argv[0] name and runs the generic tool found next
+            # to that path.
+            tool_wrapper = "#!/bin/sh\nexec \"$EXT_BUILD_ROOT/{}/{}\" \"$@\"\n".format(bundle.bin_dir, f.basename)
+            lines.append("printf %s > \"$1/{}\" && chmod +x \"$1/{}\"".format(f.basename, f.basename) % _shell_quote(tool_wrapper))
             continue
         wrapper = (
             "#!/bin/sh\n" +

@@ -162,6 +162,87 @@ assert old in s, "slirp declare_dependency block not found"
 open(path, "w").write(s.replace(old, new))
 PYEOF
 
+# The darwin host: zig's macOS libc ships no Apple framework headers, and QEMU
+# requires CoreFoundation unconditionally there. Its only user is
+# block/file-posix.c's host CD-ROM / block-device code, which is compiled only
+# when IOKit's headers are found (HAVE_HOST_BLOCK_DEVICE) — never under zig — so
+# both framework dependencies become empty. The frameworks QEMU probes as
+# features (Cocoa, CoreAudio, Hypervisor, vmnet) are disabled outright. QEMU's
+# ninja targets for the emulators run scripts/entitlement.sh, which calls the
+# host's codesign, Rez and SetFile; the build takes the "-unsigned" binaries
+# instead (zig's linker gives arm64 Mach-O its ad-hoc signature itself).
+darwin_flags=()
+exe_suffix=
+case "$target" in
+*macos* | *darwin*)
+  "$py" - "$work/src/meson.build" <<'PYEOF'
+import sys
+
+path = sys.argv[1]
+s = open(path).read()
+for old, new in [
+    ("  coref = dependency('appleframeworks', modules: 'CoreFoundation')\n",
+     "  coref = []  # zig's macOS libc has no frameworks (esp_idf/qemu/build_qemu.sh)\n"),
+    ("  iokit = dependency('appleframeworks', modules: 'IOKit', required: false)\n",
+     "  iokit = []  # zig's macOS libc has no frameworks (esp_idf/qemu/build_qemu.sh)\n"),
+]:
+    assert old in s, "darwin framework dependency not found: " + old.strip()
+    s = s.replace(old, new)
+# A bare has_function is a link check against zig's libSystem.tbd and never
+# sees the headers' availability attributes: strchrnul links but is macOS
+# 15.4+, and below that the weak-linked call is null. With its header (and
+# -Werror=unguarded-availability-new below) the probe answers for the
+# deployment target, and QEMU falls back to its own qemu_strchrnul.
+old = "config_host_data.set('HAVE_STRCHRNUL', cc.has_function('strchrnul'))\n"
+new = ("config_host_data.set('HAVE_STRCHRNUL', cc.has_function('strchrnul',"
+       " prefix: '#include <string.h>'))\n")
+assert old in s, "strchrnul probe not found"
+s = s.replace(old, new)
+open(path, "w").write(s)
+PYEOF
+  # block/file-posix.c includes sys/mount.h only for the host block device
+  # code (HAVE_HOST_BLOCK_DEVICE, off here), yet its Apple fstatfs() probe of
+  # the file system type uses struct statfs unconditionally.
+  "$py" - "$work/src/block/file-posix.c" <<'PYEOF'
+import sys
+
+path = sys.argv[1]
+s = open(path).read()
+old = "#include <sys/ioctl.h>\n#if defined(HAVE_HOST_BLOCK_DEVICE)\n"
+new = ("#include <sys/ioctl.h>\n#include <sys/param.h>\n#include <sys/mount.h>\n"
+       "#if defined(HAVE_HOST_BLOCK_DEVICE)\n")
+assert s.count(old) == 1, "file-posix.c Apple include block not found"
+open(path, "w").write(s.replace(old, new))
+PYEOF
+  # zig's macOS libc misses Apple's util.h, which chardev/char-pty.c includes
+  # for openpty (the -serial pty backend); the functions are in zig's
+  # libSystem.tbd, the declarations are Apple's.
+  mkdir -p "$work/darwin-shim"
+  cat > "$work/darwin-shim/util.h" <<'EOF'
+#ifndef QEMU_DARWIN_SHIM_UTIL_H
+#define QEMU_DARWIN_SHIM_UTIL_H
+#include <sys/types.h>
+#include <sys/ioctl.h>
+#include <termios.h>
+int openpty(int *, int *, char *, struct termios *, struct winsize *);
+int forkpty(int *, char *, struct termios *, struct winsize *);
+int login_tty(int);
+#endif
+EOF
+  # Any call to an API newer than the deployment target is a build error, not
+  # a null weak-linked call at run time.
+  extra_cflags="$extra_cflags -I$work/darwin-shim -Werror=unguarded-availability-new"
+  # QEMU's meson requires an Objective-C compiler on darwin and configure
+  # would pick the host's clang off PATH; the zig wrapper takes its place. Its
+  # only .m sources are Cocoa, CoreAudio and vmnet — all disabled — so it
+  # compiles nothing. virtfs (9p) is on by default on darwin and needs Apple's
+  # sys/xattr.h, which zig's libc lacks; the ESP machines have no 9p device.
+  darwin_flags=(--objcc="$work/bin/cc" --disable-hvf --disable-cocoa
+    --disable-coreaudio --disable-vmnet --disable-virtfs)
+  exe_suffix=-unsigned
+  ;;
+esac
+
 mkdir -p "$work/build"
 cd "$work/build"
 sh "$work/src/configure" \
@@ -187,6 +268,7 @@ sh "$work/src/configure" \
   --disable-guest-agent \
   --audio-drv-list= \
   --python="$py" \
+  ${darwin_flags[@]+"${darwin_flags[@]}"} \
   -Ddebug=true \
   --extra-cflags="$extra_cflags" \
   --extra-ldflags="$extra_ldflags" \
@@ -195,13 +277,17 @@ sh "$work/src/configure" \
     exit 1
   }
 
-ninja qemu-system-xtensa qemu-system-riscv32 > "$work/build.log" 2>&1 || {
-  tail -n 60 "$work/build.log" >&2
+ninja "qemu-system-xtensa$exe_suffix" "qemu-system-riscv32$exe_suffix" \
+  > "$work/build.log" 2>&1 || {
+  # The failing step's errors first (ninja keeps building other steps after
+  # it, so they are rarely in the tail), then the tail.
+  grep -n -A6 -E '^FAILED:|error:' "$work/build.log" | head -n 120 >&2 || true
+  tail -n 30 "$work/build.log" >&2
   exit 1
 }
 
-cp qemu-system-xtensa "$execroot/$xtensa_out"
-cp qemu-system-riscv32 "$execroot/$riscv32_out"
+cp "qemu-system-xtensa$exe_suffix" "$execroot/$xtensa_out"
+cp "qemu-system-riscv32$exe_suffix" "$execroot/$riscv32_out"
 # The chip ROMs the machines load at boot (qemu_find_file's -L path).
 for rom in $rom_outs; do
   mkdir -p "$execroot/$(dirname "$rom")"
