@@ -246,6 +246,14 @@ EOF
   cat > "$work/darwin-shim/resolv.h" <<'EOF'
 #ifndef QEMU_DARWIN_SHIM_RESOLV_H
 #define QEMU_DARWIN_SHIM_RESOLV_H
+#include <sys/types.h>
+/* The declarations of Apple's resolv.h that glib's gio probes and uses; the
+ * symbols are in zig's libSystem.tbd (libresolv re-export). gio declares
+ * dn_expand and res_query itself, identically (gio/gthreadedresolver.c). */
+int res_query(const char *, int, int, u_char *, int);
+int res_search(const char *, int, int, u_char *, int);
+int dn_comp(const char *, u_char *, int, u_char **, u_char **);
+int dn_expand(const u_char *, const u_char *, const u_char *, char *, int);
 #endif
 EOF
   glib_args+=(-Dc_args=-I"$work/darwin-shim")
