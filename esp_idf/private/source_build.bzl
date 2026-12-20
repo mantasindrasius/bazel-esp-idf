@@ -93,6 +93,13 @@ def _path_shim_impl(ctx):
         "cp \"$3\" \"$1/idf_python\" && chmod +x \"$1/idf_python\"",
         "ln -s \"{}\" \"$1/ninja\"".format(_relpath(tree.path, tool.path)),
         "ln -s \"{}\" \"$1/ccbin\"".format(_relpath(tree.path, bundle.bin_dir)),
+        # ldgen's archive inspection runs `objdump -h` (CMAKE_OBJDUMP) on the chip
+        # libraries; without this symlink CMake falls back to /usr/bin/objdump,
+        # which reads no ELF on macOS. The toolchain's own objdump, through the
+        # bundle's Label — never the host's.
+        "ln -s \"{}\" \"$1/objdump\"".format(
+            _relpath(tree.path, bundle.bin_dir + "/" + bundle.tool_prefix + "objdump"),
+        ),
     ]
     for f in ctx.attr.bundle[DefaultInfo].files.to_list():
         if f.dirname != bundle.bin_dir:
@@ -207,6 +214,14 @@ def esp_idf_source_build(name, project, chip, toolchain_bundle, sdkconfig_check,
             # break the chip compiler; an empty value wipes the entry entirely.
             "CMAKE_AR": "",
             "CMAKE_RANLIB": "",
+            # rules_foreign_cc derives the build type from the exec configuration's
+            # compilation mode — opt on every exec action — and CMake's Release adds
+            # `-O3 -DNDEBUG` beside the sdkconfig's own `-Og`: with NDEBUG the
+            # assertions of ESP_ERROR_CHECK and FreeRTOS's stack checks compile out
+            # and `--gc-sections` drops esp_err.o and stack_check.o, so the firmware
+            # differs from the same project built by idf.py (which uses no build
+            # type). An empty value wipes the entry: the sdkconfig decides.
+            "CMAKE_BUILD_TYPE": "",
             "CMAKE_C_FLAGS": "",
             "CMAKE_CXX_FLAGS": "",
             "CMAKE_ASM_FLAGS": "",

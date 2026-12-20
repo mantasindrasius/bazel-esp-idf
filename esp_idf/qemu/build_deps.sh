@@ -37,6 +37,11 @@ cat > "$work/cc" <<EOF
 args=()
 for a in "\$@"; do
   [ "\$a" = "-cpp" ] && continue
+  # zig's lld is the only linker here and links single-module by default; the
+  # darwin probes of libgpg-error/libgcrypt's configure and of meson pass
+  # -single_module, which zig cc rejects outright.
+  [ "\$a" = "-single_module" ] && continue
+  [ "\$a" = "-Wl,-single_module" ] && continue
   # zig cc warns about its own internal -c when compiling to assembly (-S);
   # -Werror would turn that warning into a configure failure.
   [ "\$a" = "-Werror" ] && continue
@@ -209,12 +214,14 @@ sed '/^patch_/d; /^wrapdb_version/d' "$work/glib/subprojects/pcre2.wrap" \
 rm -f "$work/glib/subprojects/libffi.wrap" "$work/glib/subprojects/zlib.wrap"
 rm -rf "$work/glib/subprojects/proxy-libintl"
 cp -rL "$execroot/$libintl_src" "$work/glib/subprojects/proxy-libintl"
+# zig's macOS libc ships sys/attr.h but not Apple's sys/xattr.h, so glib's
+# getxattr probe fails and meson errors out; QEMU uses no gio xattrs.
 build glib \
   -Dselinux=disabled -Dlibmount=disabled -Dlibelf=disabled \
   -Ddtrace=disabled -Dsystemtap=disabled -Dsysprof=disabled \
   -Ddocumentation=false -Dman-pages=disabled -Dtests=false \
   -Dinstalled_tests=false -Dintrospection=disabled -Dglib_debug=disabled \
-  -Dnls=disabled
+  -Dnls=disabled -Dxattr=false
 
 # The absolute install path the .pc files embed; the QEMU action's rewrite
 # reads it from the marker.

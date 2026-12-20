@@ -4,8 +4,8 @@
 **Source:** `docs/1-WIP/2026-12-19-esp-idf-n10-parity-matrix.md` (PR #11, stack `#esp-idf` node 10/10)
 **Asked by:** `/green` `[wf 2]` Implement (n10)
 **Touches:** `.github/workflows/parity.yml`, `scripts/compare_parity.sh`, the source-path rules of n3 (`esp_idf/private/`)
-**Status:** Awaiting supervisor
-**Decision:** a) parity stays red as the finding it is — fix the delta in the node that owns the source path
+**Status:** Answered by the developer (relayed by the supervisor, 2026-12-20)
+**Decision:** 2. Parity → "Fix rules in #11" — the parity gate stays strict; find and fix the config/define/flag difference in the source-path rules so the outputs match. Do not loosen `compare_parity.sh`.
 
 ## Question
 
@@ -37,6 +37,27 @@ each other. Which way does parity go?
 
 **Asker's pick:** a) — the difference is exactly what the parity job exists to expose; weakening
 the check to ship green today would bury it.
+
+## Supervisor review
+
+**Reviewed by:** the developer, relayed by the supervisor, 2026-12-20
+**Verdict:** Answered
+
+The developer's answer, verbatim:
+
+> 1. macOS arm64 leg -> "Fix in #11". Consent to change the merged n2/n3/n4 code in this PR. Fix
+> the QEMU source build on macOS arm64 (glib getxattr detection, zig cc rejecting
+> -single_module) and the foreign_cc archive inspection. The inspection must use a hermetic
+> objdump (the xtensa/riscv toolchain's own objdump, through a Label), never /usr/bin/objdump.
+> No fallback to host tools. Do not drop the macOS leg.
+> 2. Parity -> "Fix rules in #11". The parity gate stays strict (app.bin must be identical). Find
+> the config/define/flag difference in the source-path rules: idf.py keeps
+> _esp_error_check_failed, esp_err_to_name and xPortcheckValidStackMem, and .iram0.text is 0xa8d3
+> against 0x97ff. Likely suspects are NDEBUG/assertion level, CONFIG_COMPILER_OPTIMIZATION_*, the
+> generated sdkconfig defaults, and the link flags (--gc-sections, -ffunction-sections). Fix the
+> rules so the outputs match. Do not loosen compare_parity.sh.
+
+**Supervisor's pick:** 2 — fix the rules in #11; the parity gate stays strict.
 
 ## What was built on it
 
