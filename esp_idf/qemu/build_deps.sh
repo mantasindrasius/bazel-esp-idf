@@ -222,7 +222,7 @@ glib_args=(-Dselinux=disabled -Dlibmount=disabled -Dlibelf=disabled \
   -Dinstalled_tests=false -Dintrospection=disabled -Dglib_debug=disabled \
   -Dnls=disabled -Dxattr=false)
 case "$target" in
-*darwin*)
+*macos* | *darwin*)
   # zig's macOS libc ships sys/attr.h but not Apple's sys/xattr.h, so glib's
   # getxattr probe fails and meson errors out; QEMU uses no gio xattrs.
   # It also misses Apple's arpa/nameser.h and resolv.h, which glib's gio
