@@ -214,14 +214,44 @@ sed '/^patch_/d; /^wrapdb_version/d' "$work/glib/subprojects/pcre2.wrap" \
 rm -f "$work/glib/subprojects/libffi.wrap" "$work/glib/subprojects/zlib.wrap"
 rm -rf "$work/glib/subprojects/proxy-libintl"
 cp -rL "$execroot/$libintl_src" "$work/glib/subprojects/proxy-libintl"
-# zig's macOS libc ships sys/attr.h but not Apple's sys/xattr.h, so glib's
-# getxattr probe fails and meson errors out; QEMU uses no gio xattrs.
-build glib \
-  -Dselinux=disabled -Dlibmount=disabled -Dlibelf=disabled \
+# zig's macOS libc misses a few Apple headers glib's gio needs (see below);
+# they are darwin-only — on Linux the real libc headers must not be shadowed.
+glib_args=(-Dselinux=disabled -Dlibmount=disabled -Dlibelf=disabled \
   -Ddtrace=disabled -Dsystemtap=disabled -Dsysprof=disabled \
   -Ddocumentation=false -Dman-pages=disabled -Dtests=false \
   -Dinstalled_tests=false -Dintrospection=disabled -Dglib_debug=disabled \
-  -Dnls=disabled -Dxattr=false
+  -Dnls=disabled -Dxattr=false)
+case "$target" in
+*darwin*)
+  # zig's macOS libc ships sys/attr.h but not Apple's sys/xattr.h, so glib's
+  # getxattr probe fails and meson errors out; QEMU uses no gio xattrs.
+  # It also misses Apple's arpa/nameser.h and resolv.h, which glib's gio
+  # includes through gnetworking.h; the resolver symbols themselves
+  # (res_query, dn_expand) are in zig's libSystem.tbd, and gio declares the
+  # API it uses itself (gio/gthreadedresolver.c). Minimal shims satisfy the
+  # includes; they declare nothing that gio does not declare itself.
+  mkdir -p "$work/darwin-shim/arpa"
+  cat > "$work/darwin-shim/arpa/nameser.h" <<'EOF'
+#ifndef QEMU_DARWIN_SHIM_ARPA_NAMESER_H
+#define QEMU_DARWIN_SHIM_ARPA_NAMESER_H
+#include <sys/types.h>
+#define C_IN 1
+#endif
+EOF
+  cat > "$work/darwin-shim/arpa/nameser_compat.h" <<'EOF'
+#ifndef QEMU_DARWIN_SHIM_ARPA_NAMESER_COMPAT_H
+#define QEMU_DARWIN_SHIM_ARPA_NAMESER_COMPAT_H
+#endif
+EOF
+  cat > "$work/darwin-shim/resolv.h" <<'EOF'
+#ifndef QEMU_DARWIN_SHIM_RESOLV_H
+#define QEMU_DARWIN_SHIM_RESOLV_H
+#endif
+EOF
+  glib_args+=(-Dc_args=-I"$work/darwin-shim")
+  ;;
+esac
+build glib "${glib_args[@]}"
 
 # The absolute install path the .pc files embed; the QEMU action's rewrite
 # reads it from the marker.
