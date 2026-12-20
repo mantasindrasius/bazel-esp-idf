@@ -214,6 +214,14 @@ sed '/^patch_/d; /^wrapdb_version/d' "$work/glib/subprojects/pcre2.wrap" \
 rm -f "$work/glib/subprojects/libffi.wrap" "$work/glib/subprojects/zlib.wrap"
 rm -rf "$work/glib/subprojects/proxy-libintl"
 cp -rL "$execroot/$libintl_src" "$work/glib/subprojects/proxy-libintl"
+# meson's objc probe finds the macOS SDK frameworks (CoreServices, Cocoa) but
+# zig cc's C compiles cannot see them, so HAVE_CARBON/HAVE_COCOA would break
+# the C build (gunicollate.c's CoreServices include, gio's Cocoa sources);
+# QEMU's glib use needs neither. Disable both regardless of the probes.
+sed -e 's/if glib_have_carbon/if false # Carbon: zig cc C compiles cannot see the macOS SDK (esp_idf\/qemu\/build_deps.sh)/' \
+    -e 's/if glib_have_cocoa/if false # Cocoa: zig cc C compiles cannot see the macOS SDK (esp_idf\/qemu\/build_deps.sh)/' \
+    -i.bak "$work/glib/meson.build" "$work/glib/gio/meson.build"
+rm -f "$work/glib/meson.build.bak" "$work/glib/gio/meson.build.bak"
 # zig's macOS libc misses a few Apple headers glib's gio needs (see below);
 # they are darwin-only — on Linux the real libc headers must not be shadowed.
 glib_args=(-Dselinux=disabled -Dlibmount=disabled -Dlibelf=disabled \
