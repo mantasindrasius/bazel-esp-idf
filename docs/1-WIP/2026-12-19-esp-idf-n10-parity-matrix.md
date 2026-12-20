@@ -1,10 +1,10 @@
-# Changeset: `idf.py` parity check, 3-host CI matrix and hermeticity checks
+# Changeset: `idf.py` parity check, Linux CI matrix and hermeticity checks
 
 **Date**: 2026-12-19
 **Status**: 🚧 In Progress
 **Type**: Infra
 **Behaviour**: preserves
-**Complexity**: 4 — more than one platform (CI on Linux x86_64, Linux arm64 and macOS arm64) and a new CI workflow in a foreign container (`espressif/idf:v6.1.1`); no rule code
+**Complexity**: 4 — more than one platform (CI on Linux x86_64 and Linux arm64; macOS arm64 deferred to a follow-up — see `docs/todo/2026-12-20-esp-idf-macos-arm64-qemu-source-build.md`) and a new CI workflow in a foreign container (`espressif/idf:v6.1.1`); no rule code
 
 ## Workflow
 
@@ -17,7 +17,7 @@
   - [x] Milestones and Testing Plan
   - [x] Verification rung chosen — V3, and the before-output recorded
   - [x] Rows and their TODOs written
-- [wf 2] ⛔ `/green #glm` Implement — the recorded command produces the planned after-state ·
+- [wf 2] ⏳ `/green #glm` Implement — the recorded command produces the planned after-state ·
   **Result (resumed 2026-12-20 after the developer answered the halt).** Before the halt:
   1/1 local test green (`tests/compare_parity_test.sh`), root `bazel --nohome_rc build //...`
   and `test //...` green, `tests/run_examples.sh hello_esp32` green (11/11) @ `42bce33`; the CI
@@ -57,8 +57,16 @@
   with the shim work done so far (`esp_idf/qemu/build_deps.sh`, commit `fae72db`); c) build QEMU's
   darwin deps against the runner's macOS SDK (host headers — needs an explicit hermeticity
   exception the developer would have to grant).
+
+  **Supervisor review — the developer's answer, verbatim (2026-12-20):**
+  > Developer, 2026-12-20: Linux now, macOS follow-up — #11 ships Linux x86_64 + Linux arm64;
+  > macOS arm64 moves to a follow-up PR that keeps the shim work and continues without a round
+  > cap.
+  **Decision:** #11 ships the two Linux hosts; macOS arm64 is deferred to a follow-up PR that
+  keeps the shim work on this branch and continues it without a round cap
+  (`docs/todo/2026-12-20-esp-idf-macos-arm64-qemu-source-build.md`).
   - [x] Re-record the before-output on the rebased base (n1–n9 green) before any change — `## Verification` **Before** (re-recorded 2026-12-19 after the rebase, see below)
-  - [x] `.github/workflows/ci.yml` — `root` and `example` jobs run on a matrix `ubuntu-latest`, `ubuntu-24.04-arm`, `macos-latest`; Bazelisk pinned by sha256 per runner OS/arch (v1.31.0: `bazelisk-linux-amd64` `37c6c243…`, `bazelisk-linux-arm64` `202bd85d…`, `bazelisk-darwin-arm64` `c3e737c6…`); repo-cache key includes the runner (`runner.os` **and** `runner.arch` — the two Linux arches need different toolchain archives), and the cache path follows the runner's Bazel output user root (`/private/var/tmp/…` on macOS)
+  - [x] `.github/workflows/ci.yml` — `root` and `example` jobs run on a matrix `ubuntu-latest`, `ubuntu-24.04-arm`, `macos-latest`; Bazelisk pinned by sha256 per runner OS/arch (v1.31.0: `bazelisk-linux-amd64` `37c6c243…`, `bazelisk-linux-arm64` `202bd85d…`, `bazelisk-darwin-arm64` `c3e737c6…`); repo-cache key includes the runner (`runner.os` **and** `runner.arch` — the two Linux arches need different toolchain archives), and the cache path follows the runner's Bazel output user root (`/private/var/tmp/…` on macOS. (Shipped matrix: `ubuntu-latest` + `ubuntu-24.04-arm` — macOS arm64 removed per the developer's 2026-12-20 decision, TODO above)
   - [x] `.github/workflows/ci.yml` — the Linux x86_64 `example (hello_esp32)` job stages and uploads the source-path artifacts (`app.elf`, `app.bin`, `bootloader.bin`, `partition-table.bin`) as the `hello_esp32_src` workflow artifact — kept as parity evidence for a failing check; parity.yml builds its own Bazel side (see the parity.yml row), so nothing consumes it
   - [x] `.github/workflows/parity.yml` — same-workflow-run pairing (the "simpler one that works on a PR" the Delta leaves to Implement): a `bazel` job builds `:hello_esp32_src` on Linux x86_64 and uploads the images as a same-run artifact; an `idf` job in container `espressif/idf:v6.1.1` builds the same `main/hello.c` with the same `sdkconfig.defaults` plus `CONFIG_APP_REPRODUCIBLE_BUILD=y` (and `CONFIG_IDF_TARGET="esp32"`, already in the defaults) through a minimal CMake project shell (examples/hello_esp32 is a Bazel workspace with no CMakeLists.txt), then runs `scripts/compare_parity.sh`; ready PRs, `main`, `workflow_dispatch`; the container build runs with `IDF_COMPONENT_MANAGER=0` — it fetches nothing
   - [x] `scripts/compare_parity.sh` — POSIX; per `.bin` prints both sha256 and `identical` / `differs`; when any differs, compares ELF section sizes and the global symbol set (via whichever `readelf` the environment provides, including the ESP-IDF toolchain's) and prints the report; exit 0 only when every `.bin` is identical or the fallback shows equal section sizes and symbols; a missing file exits 2 and names it
@@ -74,7 +82,7 @@
   - [x] CI trigger defect (PR #9, extra scope from the stack): cause and fix — see "CI trigger defect" below
   - [x] macOS findings from the first `#forcebuild` run (run 50552143466, this node owns CI and its proof): (1) `MODULE.bazel` — the `idf_pip` hub resolved wheels for the **evaluating host's platform only**, because rules_python defaults `pip.parse`'s `target_platforms` to `{os}_{arch}` of the current machine; on macOS the hub had **no wheels at all** (the `macos_aarch64` specifier in `requirements_by_platform` matched no rules_python platform — the Apple platform is named `osx_aarch64`), giving `no such package '@@rules_python++pip+idf_pip//tree_sitter_c'` on every macOS job; fixed by declaring `target_platforms = ["linux_x86_64", "linux_aarch64", "osx_aarch64"]` and renaming the macOS lock's specifier to `osx_aarch64` — the hub now maps every compiled wheel to all three hosts (verified in the generated `tree_sitter_c/BUILD.bazel` locally). (2) the hermeticity and parity bazel steps passed `--repo_env` before the command word — a startup-option error; moved after `build`
   - [x] Acceptance: `tests/compare_parity_test.sh` passes (run locally, see Result)
-  - [ ] Acceptance: `ci.yml` green on all 3 runners for the root and every example (`#forcebuild` while draft) — ◐ **partly**: every Linux job green (root and every example on `ubuntu-latest` and `ubuntu-24.04-arm`), `example (toolchains, macos-latest)` and `example (zigbee_ed_esp32c6, macos-latest)` green; the 5 other macOS jobs still red — see the row's Result — ⛔
+  - [ ] Acceptance: `ci.yml` green on all shipped runners (2 Linux hosts after the 2026-12-20 decision; macOS arm64 deferred — `docs/todo/2026-12-20-esp-idf-macos-arm64-qemu-source-build.md`) — the five macOS-glib/QEMU jobs were removed from the matrix with their chain recorded in the TODO
   - [x] Acceptance: `parity.yml` green; its log records each `.bin`'s two sha256 — ✅ superseded by the item above (the gate stayed strict and the outputs were made identical; the differing-measurement history is in the row's Result and `docs/deferred-answers/2026-12-19-parity-app-bin-differs.md`)
   - [x] Acceptance: the hermeticity job green — ✅ run 50559432382: all four steps green on Linux x86_64 (every example builds with no toolchain detection; the scan found no build-machine path in 613 outputs; RF3 and RF4 pass)
 - [wf 3] ⬜ `/pr-wrap #glm` Wrap — validate, clean up, verification, docs, then open the PR ready ·
@@ -132,6 +140,10 @@ the same commit). `parity.yml` gets the same gate.
 *(Scanned `docs/todo/`: empty at planning. n2 may add a TODO for the `bazel_cc_hermetic` repin
 if H1 is still open when n2 wraps; the Implement row checks `docs/todo/` again on its rebased base.)*
 
+| Item | Verdict | Disposition | Outcome |
+|---|---|---|---|
+| `docs/todo/2026-12-20-esp-idf-macos-arm64-qemu-source-build.md` | ⛔ Blocking | Deferred here by the developer's 2026-12-20 decision (Linux now, macOS follow-up) | ⏸ **Deferred** — the macOS arm64 leg moved out of this PR's matrix with the shim work (`131d1a7..fae72db`) kept on the branch; the open blocker is glib's mount-table probes under zig's darwin libc (`gunixmounts.c`). The follow-up PR continues from the TODO without a round cap |
+
 ### Code Issues
 
 *(Scanned `docs/code-issues/`: empty.)*
@@ -152,7 +164,7 @@ if H1 is still open when n2 wraps; the Implement row checks `docs/todo/` again o
 
 ## Summary
 
-Run CI on the three supported hosts, add a job that builds the same project with `idf.py` in
+Run CI on the two Linux hosts this PR ships (macOS arm64 is a follow-up — `docs/todo/2026-12-20-esp-idf-macos-arm64-qemu-source-build.md`), add a job that builds the same project with `idf.py` in
 Espressif's v6.1.1 container and compares its outputs with the Bazel outputs, and add a job that
 proves the builds embed no host path and do not need host tools. No build output changes.
 
@@ -165,7 +177,7 @@ measures; it does not change what any rule produces.
 
 ## Scope
 
-- **CI**: 3-host matrix for the root and every example; parity workflow; hermeticity job
+- **CI**: Linux 2-host matrix for the root and every example (macOS arm64 deferred — the TODO above); parity workflow; hermeticity job
 - **Scripts**: `scripts/compare_parity.sh` with its test
 - **Testing**: `tests/compare_parity_test.sh`; every CI job green
 - **Docs**: `docs/architecture.md` CI section, `README.md` hosts line
@@ -185,7 +197,8 @@ measures; it does not change what any rule produces.
 ### State B (Target)
 
 - `ci.yml` runs `root (build + test)` and `example (<name>)` on `ubuntu-latest`,
-  `ubuntu-24.04-arm` and `macos-latest`.
+  `ubuntu-24.04-arm` and `macos-latest`. (As shipped, the matrix is `ubuntu-latest`,
+  `ubuntu-24.04-arm` — macOS arm64 moved to the follow-up TODO.)
 - `parity.yml` builds `examples/hello_esp32` with `idf.py` in `espressif/idf:v6.1.1` and runs
   `scripts/compare_parity.sh` against the Bazel artifacts from the Linux x86_64 job. Goal:
   byte-identical `partition-table.bin`, `bootloader.bin` and app `.bin`. If not identical, the
@@ -212,7 +225,7 @@ measures; it does not change what any rule produces.
 ### Architecture Update
 
 - **Doc:** `docs/architecture.md` — section "CI"
-- **Update:** CI runs the root and each example on Linux x86_64, Linux arm64 and macOS arm64; a
+- **Update:** CI runs the root and each example on Linux x86_64 and Linux arm64 (macOS arm64 follows in the TODO above); a
   parity job compares the source path with `idf.py` in `espressif/idf:v6.1.1`; a hermeticity job
   checks outputs for host paths and builds with a stripped `PATH`.
 
@@ -222,7 +235,7 @@ measures; it does not change what any rule produces.
 for the new comparison script (`tests/compare_parity_test.sh`, fail→pass).
 **Command:**
 1. `grep -n 'runs-on\|matrix\|container' .github/workflows/*.yml` — the hosts and containers CI uses.
-2. `gh pr checks <this PR>` after a `#forcebuild` comment — every `ci.yml` job on 3 runners, `parity.yml`, the hermeticity job.
+2. `gh pr checks <this PR>` after a `#forcebuild` comment — every `ci.yml` job on the shipped runners, `parity.yml`, the hermeticity job.
 3. The `parity.yml` log: for each of `partition-table.bin`, `bootloader.bin`, the app `.bin`, both sha256 and `identical` / `differs`; when any differs, the section-size and global-symbol report and the recorded reason.
 4. `sh tests/compare_parity_test.sh`.
 **Before:** recorded 2026-12-19 at commit 2, then **re-recorded on the rebased base** (n1–n9
@@ -254,7 +267,7 @@ green) at green start, 2026-12-19.
    and `<file> … identical` per `.bin`; a differing `app.bin` → `app.bin … differs`, the fallback
    runs and names the missing `app.elf`, non-zero exit; a missing file → exit 2.
 **After:** measured 2026-12-19/20 on this branch, commits `0f303b9`…`42bce33`:
-1. command 1 lists the 3 runners (`ubuntu-latest`, `ubuntu-24.04-arm`, `macos-latest`) on `root` and
+1. command 1 lists the 2 shipped runners (`ubuntu-latest`, `ubuntu-24.04-arm`) on `root` and
    `example`, and the `espressif/idf:v6.1.1` container in `parity.yml` — ✅
 2. command 2 — ◐ 19/24 jobs green (run 50559432382); the 5 macOS jobs red on predecessor-owned
    defects (n4 QEMU from source, n2/n3 foreign_cc objdump) — ⛔, see the row's Result
@@ -272,7 +285,7 @@ new piece of logic, `compare_parity.sh`, gets a V1 fixture test.
 ### Testing Strategy
 
 **The PR's tests**: `sh tests/compare_parity_test.sh` locally. Everything else is CI: the PR's
-checks on all 3 runners after `#forcebuild`.
+checks on all shipped runners after `#forcebuild`.
 
 **Primary test approach:** run the workflows; a fixture test for the comparison script.
 
@@ -302,13 +315,16 @@ either. Rejected.
 - **Script test**: `tests/compare_parity_test.sh` — identical, differing-but-equal-structure and
   differing-structure fixtures
 - **CI**: `ci.yml` `root (build + test)` and every `example (<name>)` on `ubuntu-latest`,
-  `ubuntu-24.04-arm`, `macos-latest`
+  `ubuntu-24.04-arm` (macOS arm64 — the follow-up TODO)
 - **CI**: `parity.yml` green with the recorded sha256 lines
 - **CI**: the hermeticity job green
 
 ## Technical Debt & Production Readiness
 
 - arm64 and macOS runners cost more minutes; drafts still skip build checks (`#forcebuild` only).
+- **macOS arm64 is deferred**: glib under zig's darwin libc needs a chain of header/probe
+  shims — the work and the open blocker (`gunixmounts.c`) live in
+  `docs/todo/2026-12-20-esp-idf-macos-arm64-qemu-source-build.md`.
 - Parity covers `hello_esp32` only; other source-path examples are not compared.
 
 ## Decisions & Trade-offs
