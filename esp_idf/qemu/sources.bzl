@@ -118,13 +118,17 @@ _PCRE2_PATCH_URL = "https://github.com/mesonbuild/wrapdb/releases/download/pcre2
 _PCRE2_PATCH_SHA256 = "4336d422ee9043847e5e10dbbbd01940d4c9e5027f31ccdc33a7898a1ca94009"
 _PCRE2_PATCH_STRIP_PREFIX = "pcre2-10.44"
 
-# pixman 0.44.2 (meson build of its own).
-_PIXMAN_URL = "https://www.cairographics.org/releases/pixman-0.44.2.tar.gz"
-
-# The same tarball (same sha256) on freedesktop.org: www.cairographics.org timed
-# out on GitHub's runners three times on 2026-12-19. The developer consented to
-# this mirror on that date.
-_PIXMAN_MIRROR_URLS = ["https://xorg.freedesktop.org/archive/individual/lib/pixman-0.44.2.tar.gz"]
+# pixman 0.44.2 (meson build of its own). pixman has no GitHub mirror; the
+# release tarball itself (same sha256) is a GitHub release asset of this
+# repository, fetched first. www.cairographics.org timed out on GitHub's
+# runners three times on 2026-12-19, and on 2026-12-20 both upstream hosts did
+# (PR #13's CI); the developer asked for the GitHub copy on 2026-12-20. The
+# upstream hosts stay as fallbacks.
+_PIXMAN_URL = "https://github.com/mantasindrasius/bazel-esp-idf/releases/download/source-mirror/pixman-0.44.2.tar.gz"
+_PIXMAN_MIRROR_URLS = [
+    "https://www.cairographics.org/releases/pixman-0.44.2.tar.gz",
+    "https://xorg.freedesktop.org/archive/individual/lib/pixman-0.44.2.tar.gz",
+]
 _PIXMAN_SHA256 = "6349061ce1a338ab6952b92194d1b0377472244208d47ff25bef86fc71973466"
 _PIXMAN_STRIP_PREFIX = "pixman-0.44.2"
 
