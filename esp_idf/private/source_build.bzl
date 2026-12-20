@@ -5,16 +5,18 @@ configuration (rules_foreign_cc 0.17.0 fails for an xtensa or riscv32 target
 platform). Everything it needs reaches it through this module's own targets:
 
 - the chip compiler comes from `esp_idf_toolchain_bundle`; the action's `PATH`
-  puts the compiler's bin directory on it, and IDF's own
-  `toolchain-<chip>.cmake` selects `xtensa-esp32-elf-gcc` (or
-  `riscv32-esp-elf-gcc`) by name;
+  reaches it through the shim below, and IDF's own `toolchain-<chip>.cmake`
+  selects `xtensa-esp32-elf-gcc` (or `riscv32-esp-elf-gcc`) by name;
 - the host zig toolchain's flags, which rules_foreign_cc fills into the CMake
   cache, are cleared (`CMAKE_AR`, `CMAKE_RANLIB`, the `CMAKE_*_FLAGS` and
   `CMAKE_*_LINKER_FLAGS` cache entries), because they break the chip compiler;
 - `PATH` comes first through a shim directory (`source_path_shim_<chip>` in
   `esp_idf/private`): a `git` that exits 1 (IDF must never see host git), the
   pinned `ninja` (IDF's bootloader is an ExternalProject and finds ninja only
-  through `PATH`), and the chip compiler's bin directory;
+  through `PATH`), `python` / `idf_python` (the hermetic launcher), and a
+  wrapper per tool of the chip archive under its prefixed name — the gcc
+  drivers with `GCC_EXEC_PREFIX`, and ar, ranlib, nm, objcopy, objdump, ld, ...
+  — so CMake's binutils lookup never reaches the host's `/usr/bin`;
 - `IDF_PATH` points at `@esp_idf_src` through `esp_idf_src_root`, a Label —
   never a hardcoded `external/<repo>` path;
 - `PYTHON` is the hermetic `idf_python` launcher with `PYTHON_DEPS_CHECKED=1`,
@@ -43,8 +45,8 @@ _IDF_ANCHOR = Label("@esp_idf_src//:IDF_ROOT")
 # compilers resolve their own install prefix absolutely (the build machine's
 # path), which is wrong in the build sandbox. The wrapper scripts set it to the
 # compiler archive's lib/gcc directory before exec'ing the real driver; every
-# other tool of the archive (as, ld, ar, objcopy, ...) needs no prefix and is
-# symlinked into the shim under its own name.
+# other tool of the archive (as, ld, ar, objcopy, ...) needs no prefix and gets
+# a plain exec wrapper in the shim under its own name.
 _DRIVERS = ("gcc", "g++", "c++")
 
 def _relpath(from_dir, to):

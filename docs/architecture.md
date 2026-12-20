@@ -122,8 +122,17 @@ The source path expands to five targets, one per stage of the build:
    `GCC_EXEC_PREFIX` (they otherwise resolve their install prefix to the build machine's absolute
    path). The action's `PATH` is a per-chip shim directory (`source_path_shim_<chip>` in
    `esp_idf/private`) — a `git` that exits 1 (IDF must never see host git), the pinned ninja (the
-   bootloader is an ExternalProject and finds ninja only through `PATH`), the compiler's bin
-   directory — followed by `/usr/bin:/bin`. Its environment carries `IDF_PATH` (a relative symlink
+   bootloader is an ExternalProject and finds ninja only through `PATH`), `python` and
+   `idf_python` (the hermetic launcher; IDF's `gdbinit.cmake` runs a bare `python`), and one exec
+   wrapper per tool of the chip archive under its prefixed name: the gcc drivers (with
+   `GCC_EXEC_PREFIX`) and `ar`, `ranlib`, `nm`, `objcopy`, `objdump`, `ld`, `readelf`, `strip`, …
+   — followed by `/usr/bin:/bin`. CMake looks for `<prefix>ar` and the other binutils in the
+   compiler's directory, so the app and the bootloader ExternalProject both resolve every
+   `CMAKE_AR`/`CMAKE_OBJCOPY`/`CMAKE_OBJDUMP`/… to the chip toolchain, never to `/usr/bin` (whose
+   macOS `ar`, `ranlib` and `objdump` read no ELF). The wrappers exec the real path rather than
+   symlinking it: on macOS the xtensa toolchain's per-chip tools are one dispatcher that reads the
+   chip from its `argv[0]` name and runs the generic `xtensa-esp-elf-*` tool next to that path.
+   Its environment carries `IDF_PATH` (a relative symlink
    into `@esp_idf_src`, computed from `Label`s — never a hardcoded `external/<repo>` path),
    `IDF_COMPONENT_MANAGER=0`, `IDF_SKIP_CHECK_SUBMODULES=1`, `IDF_VER=v6.1.1` and `PYTHON` (the
    hermetic `idf_python` launcher, with `PYTHON_DEPS_CHECKED=1`), and pins `SDKCONFIG` into the
@@ -236,7 +245,8 @@ built from source on the zig host toolchain — never the prebuilt Espressif bin
 CI hosts to them. The build configures `--target-list=xtensa-softmmu,riscv32-softmmu` with SDL,
 audio, slirp, gtk, vnc and opengl off, and statically links its dependencies (every one built
 with `--default-library=static`): `ldd` on the binaries shows only the host libc components of
-the zig target.
+the zig target, and on macOS `otool -L` shows `libSystem.B.dylib` and `libiconv.2.dylib` (macOS
+keeps iconv outside libSystem).
 
 `esp_idf/qemu/build.bzl` holds the two rules that do it: `qemu_deps` builds the dependency
 prefix (meson and autotools builds driven by `build_deps.sh`), and `qemu` runs QEMU's own
@@ -249,7 +259,10 @@ appended to the glibc version yields a triple zig 0.17.1 rejects (`unknown` vend
 `target_system_name`. Every source archive is pinned with `sha256` in `esp_idf/qemu/sources.bzl`
 and downloaded by the `esp_idf` module extension (`qemu_sources()` there — the same extension
 that creates `@esp_idf_src`); the build rules read them through `Label`s, never hardcoded
-`external/<repo>` paths. The pinned sources:
+`external/<repo>` paths. pixman, which has no GitHub mirror and whose upstream hosts time out on
+GitHub's runners, is fetched first from this repository's `source-mirror` release asset (the
+byte-identical release tarball, same sha256), with the upstream hosts as fallbacks. The pinned
+sources:
 
 | Source | Version / revision | Why |
 |---|---|---|
@@ -273,6 +286,31 @@ The glib subproject sources (pcre2, gvdb, proxy-libintl) and the QEMU subproject
 (keycodemapdb, softfloat, testfloat) are overlaid into their parent trees by the build script —
 what the parents' own wrap files would fetch, with glib's and QEMU's `packagefiles` patches
 applied — so no build action ever downloads anything.
+
+On a **macOS host** the same build runs against zig's bundled darwin libc, which ships neither
+the macOS SDK's frameworks nor a few Apple headers. The darwin-only parts of the two scripts keep
+it hermetic and correct:
+
+- **No host compiler.** glib's darwin block (`add_languages('objc')` and its Carbon/Cocoa probes)
+  is skipped, and QEMU's configure gets `--objcc=` the zig wrapper with Cocoa, CoreAudio, HVF and
+  vmnet disabled (QEMU's only `.m` sources) — otherwise meson takes the host's Xcode clang off
+  `PATH`. QEMU's CoreFoundation/IOKit dependencies are empty: their only user, the host
+  block-device code, is compiled only when IOKit's headers are found. The build takes QEMU's
+  `-unsigned` emulator targets, whose signed counterparts run the host's `codesign`, `Rez` and
+  `SetFile`; zig's linker signs arm64 Mach-O ad hoc itself.
+- **Header and link shims** for what zig's darwin libc lacks, with Apple's declarations and the
+  symbols resolved through zig's `libSystem.tbd`: `arpa/nameser.h` (glib's own `__BIONIC__`
+  definitions), `resolv.h`, `fstab.h` (glib's mount table) and `util.h` (QEMU's `openpty`). iconv
+  lives outside libSystem on macOS (`/usr/lib/libiconv.2.dylib`), so the dependency prefix carries
+  a `libiconv.tbd` text stub with Apple's install name and public iconv API — nothing is read
+  from the host at build time. glib runs with `-Dxattr=false` and QEMU with `--disable-virtfs`
+  (no `sys/xattr.h`); `block/file-posix.c` always includes `sys/mount.h` on Apple.
+- **Availability.** A bare meson `has_function` is a link check against `libSystem.tbd` and never
+  sees the headers' availability attributes, so a function newer than the deployment target
+  links weak and is null at run time. glib's `pipe2` (macOS 27+) is dropped from its probes and
+  QEMU's `strchrnul` (15.4+) probe includes its header. Both builds compile with
+  `-Werror=unguarded-availability-new`, so any other such call fails the build instead of
+  crashing the emulator.
 
 `esp_idf_qemu_test` (`esp_idf/private/qemu_test.bzl`, exported from `esp_idf/defs.bzl`) reads
 only `EspIdfFirmwareInfo` and `CHIPS`: it picks `qemu_system_<arch>` by the chip's `arch`,
@@ -313,10 +351,8 @@ fail at analysis naming the chip.
 
 ### CI
 
-`.github/workflows/ci.yml` runs on Linux x86_64 and Linux arm64 (`ubuntu-latest`,
-`ubuntu-24.04-arm`) for `main`, ready-for-review PRs and manual dispatch. macOS arm64 is not yet
-supported for the CI matrix's QEMU/source-path leg — the shim work and the open blocker are
-tracked in `docs/todo/2026-12-20-esp-idf-macos-arm64-qemu-source-build.md`.
+`.github/workflows/ci.yml` runs on Linux x86_64, Linux arm64 and macOS arm64 (`ubuntu-latest`,
+`ubuntu-24.04-arm`, `macos-latest`) for `main`, ready-for-review PRs and manual dispatch.
 
 Whether a run executes the build checks is decided by a `gate` job that always runs and reads the
 PR's **current** draft state from the API: a `pull_request` payload's `draft` field is a snapshot,
@@ -350,12 +386,13 @@ source path's output is **byte-identical** to idf.py's (`app.bin`, `bootloader.b
 the source-path CMake invocation passes no `CMAKE_BUILD_TYPE` (rules_foreign_cc would derive
 Release from the exec configuration, and NDEBUG would compile out the assertions behind
 `ESP_ERROR_CHECK` and FreeRTOS's stack checks, dropping `esp_err.o` and `stack_check.o` from the
-image), and ldgen's archive inspection runs the chip toolchain's own `objdump` through the PATH
-shim of `esp_idf/private/source_build.bzl` (through the `esp_idf_toolchain_bundle` Label) — never
-`/usr/bin/objdump`, which reads no xtensa ELF.
+image), and ldgen's archive inspection runs the chip toolchain's own `objdump` through its
+wrapper in the PATH shim of `esp_idf/private/source_build.bzl` (through the
+`esp_idf_toolchain_bundle` Label) — never `/usr/bin/objdump`, which reads no xtensa ELF.
 
 Bazelisk is installed from a sha256-pinned release, matched per runner OS and arch; the Bazel
-repository cache keys include the runner arch (the two Linux arches need different toolchain
-archives). The `idf_pip` hub in `MODULE.bazel` pins `pip.parse`'s `target_platforms` to all three
+repository cache keys include the runner OS and arch (each host needs different toolchain
+archives), and on macOS the cached path is `/private/var/tmp/_bazel_runner/cache/repos`, since
+Bazel keeps its output user root under `/private/var/tmp` there. The `idf_pip` hub in `MODULE.bazel` pins `pip.parse`'s `target_platforms` to all three
 hosts (`linux_x86_64`, `linux_aarch64`, `osx_aarch64`), so the hub resolves wheels no matter which
 host evaluates the module.
