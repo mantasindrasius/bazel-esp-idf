@@ -5,12 +5,10 @@ C/C++ toolchains of [`bazel_cc_hermetic`](https://github.com/mantasindrasius/baz
 
 **Status: the module builds.** The root module (`bazel_esp_idf` 0.0.0) builds and tests green with
 `bazel build //... && bazel test //...`; the ESP-IDF rules themselves land across the `#esp-idf`
-PR stack. CI runs the root module and every example on **Linux x86_64 and Linux arm64**, proves
-the builds hermetic (no host paths in any output, no host tools needed) and checks the source
-path's output **byte-identical** to the same project built by `idf.py` in Espressif's
-`espressif/idf:v6.1.1` container. macOS arm64 is not yet supported for the QEMU/source-path CI
-leg — the shim work and the open blocker are tracked in
-`docs/todo/2026-12-20-esp-idf-macos-arm64-qemu-source-build.md`. The design is in
+PR stack. CI runs the root module and every example on **Linux x86_64, Linux arm64 and macOS
+arm64**, proves the builds hermetic (no host paths in any output, no host tools needed) and
+checks the source path's output **byte-identical** to the same project built by `idf.py` in
+Espressif's `espressif/idf:v6.1.1` container. The design is in
 [`docs/superpowers/specs/2026-12-19-bazel-esp-idf-design.md`](docs/superpowers/specs/2026-12-19-bazel-esp-idf-design.md)
 and the plan in
 [`docs/superpowers/plans/2026-12-19-bazel-esp-idf-plan.md`](docs/superpowers/plans/2026-12-19-bazel-esp-idf-plan.md);

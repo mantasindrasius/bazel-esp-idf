@@ -296,6 +296,7 @@ use_repo(
     "qemu_libffi_src",
     "qemu_libgcrypt_src",
     "qemu_libgpgerror_src",
+    "qemu_libiconv_src",
     "qemu_libintl_src",
     "qemu_pcre2_src",
     "qemu_pixman_src",

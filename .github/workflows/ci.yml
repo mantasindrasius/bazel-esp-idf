@@ -1,6 +1,4 @@
-# CI on the two Linux hosts this PR ships (macOS arm64 is a follow-up — see
-# docs/todo/2026-12-20-esp-idf-macos-arm64-qemu-source-build.md): the root
-# module's build and tests, and every
+# CI on all three supported hosts (Linux x86_64, Linux arm64, macOS arm64): the root module's build and tests, and every
 # example workspace as its own check in all of its modes — the `discover examples`
 # job lists the examples, so a new example becomes a check with no workflow edit.
 name: CI
@@ -66,7 +64,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, ubuntu-24.04-arm]
+        os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -80,6 +78,7 @@ jobs:
           case "${RUNNER_OS}/${RUNNER_ARCH}" in
             Linux/X64)   asset=bazelisk-linux-amd64;  sum=37c6c243a5a0d2cb6a16a74012c108c47ae9eb5c0455251881e66e7f393a4ce1; check=sha256sum ;;
             Linux/ARM64) asset=bazelisk-linux-arm64;  sum=202bd85dfd6b427187ffa0cf4892dbae7796ddd37a66f69c75519260492c4aaf; check=sha256sum ;;
+            macOS/ARM64) asset=bazelisk-darwin-arm64; sum=c3e737c6728970d967a9b0a06d1314fe1b829224f13ffc2360b9b97dae8db0d8; check=shasum ;;
             *) echo "unsupported runner: ${RUNNER_OS}/${RUNNER_ARCH}" >&2; exit 1 ;;
           esac
           curl -fsSL -o /tmp/bazelisk \
@@ -95,7 +94,8 @@ jobs:
       - name: Cache the Bazel repository cache
         uses: actions/cache@v4
         with:
-          path: ~/.cache/bazel/_bazel_runner/cache/repos
+          # macOS keeps Bazel's output user root in /private/var/tmp, not ~/.cache.
+          path: ${{ runner.os == 'macOS' && '/private/var/tmp/_bazel_runner/cache/repos' || '~/.cache/bazel/_bazel_runner/cache/repos' }}
           key: bazel-repos-${{ runner.os }}-${{ runner.arch }}-root-${{ hashFiles('MODULE.bazel.lock') }}
           restore-keys: |
             bazel-repos-${{ runner.os }}-${{ runner.arch }}-root-
@@ -133,6 +133,7 @@ jobs:
           case "${RUNNER_OS}/${RUNNER_ARCH}" in
             Linux/X64)   asset=bazelisk-linux-amd64;  sum=37c6c243a5a0d2cb6a16a74012c108c47ae9eb5c0455251881e66e7f393a4ce1; check=sha256sum ;;
             Linux/ARM64) asset=bazelisk-linux-arm64;  sum=202bd85dfd6b427187ffa0cf4892dbae7796ddd37a66f69c75519260492c4aaf; check=sha256sum ;;
+            macOS/ARM64) asset=bazelisk-darwin-arm64; sum=c3e737c6728970d967a9b0a06d1314fe1b829224f13ffc2360b9b97dae8db0d8; check=shasum ;;
             *) echo "unsupported runner: ${RUNNER_OS}/${RUNNER_ARCH}" >&2; exit 1 ;;
           esac
           curl -fsSL -o /tmp/bazelisk \
@@ -226,7 +227,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, ubuntu-24.04-arm]
+        os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest]
         example: ${{ fromJson(needs.discover.outputs.examples) }}
     runs-on: ${{ matrix.os }}
     steps:
@@ -238,6 +239,7 @@ jobs:
           case "${RUNNER_OS}/${RUNNER_ARCH}" in
             Linux/X64)   asset=bazelisk-linux-amd64;  sum=37c6c243a5a0d2cb6a16a74012c108c47ae9eb5c0455251881e66e7f393a4ce1; check=sha256sum ;;
             Linux/ARM64) asset=bazelisk-linux-arm64;  sum=202bd85dfd6b427187ffa0cf4892dbae7796ddd37a66f69c75519260492c4aaf; check=sha256sum ;;
+            macOS/ARM64) asset=bazelisk-darwin-arm64; sum=c3e737c6728970d967a9b0a06d1314fe1b829224f13ffc2360b9b97dae8db0d8; check=shasum ;;
             *) echo "unsupported runner: ${RUNNER_OS}/${RUNNER_ARCH}" >&2; exit 1 ;;
           esac
           curl -fsSL -o /tmp/bazelisk \
@@ -253,7 +255,8 @@ jobs:
       - name: Cache the Bazel repository cache
         uses: actions/cache@v4
         with:
-          path: ~/.cache/bazel/_bazel_runner/cache/repos
+          # macOS keeps Bazel's output user root in /private/var/tmp, not ~/.cache.
+          path: ${{ runner.os == 'macOS' && '/private/var/tmp/_bazel_runner/cache/repos' || '~/.cache/bazel/_bazel_runner/cache/repos' }}
           key: bazel-repos-${{ runner.os }}-${{ runner.arch }}-${{ matrix.example }}-${{ hashFiles('MODULE.bazel.lock', format('examples/{0}/MODULE.bazel', matrix.example), format('examples/{0}/MODULE.bazel.lock', matrix.example)) }}
           restore-keys: |
             bazel-repos-${{ runner.os }}-${{ runner.arch }}-${{ matrix.example }}-

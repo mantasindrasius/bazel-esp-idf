@@ -118,13 +118,17 @@ _PCRE2_PATCH_URL = "https://github.com/mesonbuild/wrapdb/releases/download/pcre2
 _PCRE2_PATCH_SHA256 = "4336d422ee9043847e5e10dbbbd01940d4c9e5027f31ccdc33a7898a1ca94009"
 _PCRE2_PATCH_STRIP_PREFIX = "pcre2-10.44"
 
-# pixman 0.44.2 (meson build of its own).
-_PIXMAN_URL = "https://www.cairographics.org/releases/pixman-0.44.2.tar.gz"
-
-# The same tarball (same sha256) on freedesktop.org: www.cairographics.org timed
-# out on GitHub's runners three times on 2026-12-19. The developer consented to
-# this mirror on that date.
-_PIXMAN_MIRROR_URLS = ["https://xorg.freedesktop.org/archive/individual/lib/pixman-0.44.2.tar.gz"]
+# pixman 0.44.2 (meson build of its own). pixman has no GitHub mirror; the
+# release tarball itself (same sha256) is a GitHub release asset of this
+# repository, fetched first. www.cairographics.org timed out on GitHub's
+# runners three times on 2026-12-19, and on 2026-12-20 both upstream hosts did
+# (PR #13's CI); the developer asked for the GitHub copy on 2026-12-20. The
+# upstream hosts stay as fallbacks.
+_PIXMAN_URL = "https://github.com/mantasindrasius/bazel-esp-idf/releases/download/source-mirror/pixman-0.44.2.tar.gz"
+_PIXMAN_MIRROR_URLS = [
+    "https://www.cairographics.org/releases/pixman-0.44.2.tar.gz",
+    "https://xorg.freedesktop.org/archive/individual/lib/pixman-0.44.2.tar.gz",
+]
 _PIXMAN_SHA256 = "6349061ce1a338ab6952b92194d1b0377472244208d47ff25bef86fc71973466"
 _PIXMAN_STRIP_PREFIX = "pixman-0.44.2"
 
@@ -187,10 +191,23 @@ _LIBGPGERROR_SHA256 = "d83366a8b18ed79fcd8225bf5711bf7091edde40728b6a490b8ad0a7c
 _LIBGPGERROR_STRIP_PREFIX = "libgpg-error-1.62"
 _LIBGPGERROR_TYPE = "tar.bz2"
 
+# GNU libiconv 1.19.1: glib's iconv on macOS, where the system's iconv is a
+# dylib outside libSystem (zig ships only libSystem.tbd). Built static into the
+# dependency prefix, and only for a macOS host (`qemu_deps`' `libiconv_src` is
+# a select): on Linux glib uses the host glibc's iconv and this is never fetched.
+_LIBICONV_URL = "https://ftp.gnu.org/gnu/libiconv/libiconv-1.19.1.tar.gz"
+_LIBICONV_MIRROR_URLS = [
+    "https://ftpmirror.gnu.org/libiconv/libiconv-1.19.1.tar.gz",
+    "https://mirror.csclub.uwaterloo.ca/gnu/libiconv/libiconv-1.19.1.tar.gz",
+]
+_LIBICONV_SHA256 = "9a06844846d664d7122161700c10a64480d7c7bcead3091925a785b38c91edab"
+_LIBICONV_STRIP_PREFIX = "libiconv-1.19.1"
+
 def qemu_sources(module_ctx):
     """Creates the pinned source repositories of the QEMU build."""
     _ignore = module_ctx
     mirror_urls = {
+        "qemu_libiconv_src": _LIBICONV_MIRROR_URLS,
         "qemu_pixman_src": _PIXMAN_MIRROR_URLS,
     }
     for name, url, sha256, strip_prefix, type, patch_url, patch_sha256, patch_strip_prefix in [
@@ -209,6 +226,7 @@ def qemu_sources(module_ctx):
         ("qemu_testfloat_src", _TESTFLOAT_URL, _TESTFLOAT_SHA256, _TESTFLOAT_STRIP_PREFIX, "", "", "", ""),
         ("qemu_libgcrypt_src", _LIBGCRYPT_URL, _LIBGCRYPT_SHA256, _LIBGCRYPT_STRIP_PREFIX, _LIBGCRYPT_TYPE, "", "", ""),
         ("qemu_libgpgerror_src", _LIBGPGERROR_URL, _LIBGPGERROR_SHA256, _LIBGPGERROR_STRIP_PREFIX, _LIBGPGERROR_TYPE, "", "", ""),
+        ("qemu_libiconv_src", _LIBICONV_URL, _LIBICONV_SHA256, _LIBICONV_STRIP_PREFIX, "", "", "", ""),
     ]:
         _qemu_source(
             name = name,

@@ -6,6 +6,13 @@ load(":build.bzl", "qemu", "qemu_deps")
 # dtc, glib) built from pinned sources — see build.bzl and sources.bzl.
 qemu_deps(
     name = "qemu_deps",
+    # GNU libiconv only for a macOS host: macOS keeps iconv outside libSystem,
+    # while on Linux glib uses the host glibc's iconv (and the source is never
+    # fetched there).
+    libiconv_src = select({
+        "@platforms//os:macos": "@qemu_libiconv_src//:all",
+        "//conditions:default": None,
+    }),
 )
 
 qemu(

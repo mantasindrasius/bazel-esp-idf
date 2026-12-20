@@ -157,6 +157,10 @@ def _qemu_deps_impl(ctx):
         _src_files(ctx.attr._libgcrypt_src),
         _src_files(ctx.attr._libgpgerror_src),
     ]
+    libiconv_root = ""
+    if ctx.attr.libiconv_src:
+        srcs.append(_src_files(ctx.attr.libiconv_src))
+        libiconv_root = _src_root(ctx.attr.libiconv_src)
     ctx.actions.run_shell(
         inputs = depset(
             [ctx.file._deps_script, py],
@@ -183,6 +187,7 @@ def _qemu_deps_impl(ctx):
             _src_root(ctx.attr._libintl_src),
             _src_root(ctx.attr._libgcrypt_src),
             _src_root(ctx.attr._libgpgerror_src),
+            libiconv_root,
             install.path,
             marker.path,
         ],
@@ -214,8 +219,11 @@ qemu_deps = rule(
         "_pkgconf_src": attr.label(default = Label("@qemu_pkgconf_src//:all")),
         "_qemu_src": attr.label(default = Label("@qemu_src//:all")),
         "_zlib_src": attr.label(default = Label("@qemu_zlib_src//:all")),
+        "libiconv_src": attr.label(
+            doc = "GNU libiconv's source (`@qemu_libiconv_src//:all`), built for a macOS host only; None elsewhere.",
+        ),
     },
-    doc = "Builds QEMU's hermetic dependencies (zlib, pkgconf, libffi, pixman, dtc, glib) into one install prefix.",
+    doc = "Builds QEMU's hermetic dependencies (zlib, pkgconf, libffi, pixman, dtc, glib; GNU libiconv on macOS) into one install prefix.",
 )
 
 def _qemu_impl(ctx):

@@ -5,16 +5,18 @@ configuration (rules_foreign_cc 0.17.0 fails for an xtensa or riscv32 target
 platform). Everything it needs reaches it through this module's own targets:
 
 - the chip compiler comes from `esp_idf_toolchain_bundle`; the action's `PATH`
-  puts the compiler's bin directory on it, and IDF's own
-  `toolchain-<chip>.cmake` selects `xtensa-esp32-elf-gcc` (or
-  `riscv32-esp-elf-gcc`) by name;
+  reaches it through the shim below, and IDF's own `toolchain-<chip>.cmake`
+  selects `xtensa-esp32-elf-gcc` (or `riscv32-esp-elf-gcc`) by name;
 - the host zig toolchain's flags, which rules_foreign_cc fills into the CMake
   cache, are cleared (`CMAKE_AR`, `CMAKE_RANLIB`, the `CMAKE_*_FLAGS` and
   `CMAKE_*_LINKER_FLAGS` cache entries), because they break the chip compiler;
 - `PATH` comes first through a shim directory (`source_path_shim_<chip>` in
   `esp_idf/private`): a `git` that exits 1 (IDF must never see host git), the
   pinned `ninja` (IDF's bootloader is an ExternalProject and finds ninja only
-  through `PATH`), and the chip compiler's bin directory;
+  through `PATH`), `python` / `idf_python` (the hermetic launcher), and a
+  wrapper per tool of the chip archive under its prefixed name — the gcc
+  drivers with `GCC_EXEC_PREFIX`, and ar, ranlib, nm, objcopy, objdump, ld, ...
+  — so CMake's binutils lookup never reaches the host's `/usr/bin`;
 - `IDF_PATH` points at `@esp_idf_src` through `esp_idf_src_root`, a Label —
   never a hardcoded `external/<repo>` path;
 - `PYTHON` is the hermetic `idf_python` launcher with `PYTHON_DEPS_CHECKED=1`,
@@ -43,8 +45,8 @@ _IDF_ANCHOR = Label("@esp_idf_src//:IDF_ROOT")
 # compilers resolve their own install prefix absolutely (the build machine's
 # path), which is wrong in the build sandbox. The wrapper scripts set it to the
 # compiler archive's lib/gcc directory before exec'ing the real driver; every
-# other tool of the archive (as, ld, ar, objcopy, ...) needs no prefix and is
-# reached through the bin directory on PATH.
+# other tool of the archive (as, ld, ar, objcopy, ...) needs no prefix and gets
+# a plain exec wrapper in the shim under its own name.
 _DRIVERS = ("gcc", "g++", "c++")
 
 def _relpath(from_dir, to):
@@ -91,21 +93,31 @@ def _path_shim_impl(ctx):
     lines = [
         "cp \"$2\" \"$1/git\" && chmod +x \"$1/git\"",
         "cp \"$3\" \"$1/idf_python\" && chmod +x \"$1/idf_python\"",
+        # IDF's gdbinit.cmake runs a bare `python` off PATH (not ${PYTHON});
+        # without this entry that is the host's /usr/bin/python where one exists.
+        "cp \"$3\" \"$1/python\" && chmod +x \"$1/python\"",
         "ln -s \"{}\" \"$1/ninja\"".format(_relpath(tree.path, tool.path)),
         "ln -s \"{}\" \"$1/ccbin\"".format(_relpath(tree.path, bundle.bin_dir)),
-        # ldgen's archive inspection runs `objdump -h` (CMAKE_OBJDUMP) on the chip
-        # libraries; without this symlink CMake falls back to /usr/bin/objdump,
-        # which reads no ELF on macOS. The toolchain's own objdump, through the
-        # bundle's Label — never the host's.
-        "ln -s \"{}\" \"$1/objdump\"".format(
-            _relpath(tree.path, bundle.bin_dir + "/" + bundle.tool_prefix + "objdump"),
-        ),
     ]
     for f in ctx.attr.bundle[DefaultInfo].files.to_list():
         if f.dirname != bundle.bin_dir:
             continue
         suffix = f.basename[len(bundle.tool_prefix):] if f.basename.startswith(bundle.tool_prefix) else None
-        if suffix == None or not (suffix in _DRIVERS or suffix.startswith("gcc-")):
+        if suffix == None:
+            continue
+        if not (suffix in _DRIVERS or suffix.startswith("gcc-")):
+            # The archive's other tools (ar, ranlib, nm, objcopy, objdump, ld,
+            # ...) under their own prefixed names, beside the compiler: CMake
+            # looks for `<prefix>ar` and friends in the compiler's directory —
+            # this one — and otherwise takes the host's /usr/bin/ar, ranlib, nm,
+            # ld and objdump (on macOS Apple's, which read no ELF; ldgen's
+            # `objdump -h` of the chip libraries is CMAKE_OBJDUMP). A wrapper
+            # that execs the real path, not a symlink: on macOS the xtensa
+            # toolchain's per-chip tools are one dispatcher that picks the chip
+            # config from its argv[0] name and runs the generic tool found next
+            # to that path.
+            tool_wrapper = "#!/bin/sh\nexec \"$EXT_BUILD_ROOT/{}/{}\" \"$@\"\n".format(bundle.bin_dir, f.basename)
+            lines.append("printf %s > \"$1/{}\" && chmod +x \"$1/{}\"".format(f.basename, f.basename) % _shell_quote(tool_wrapper))
             continue
         wrapper = (
             "#!/bin/sh\n" +
@@ -254,7 +266,7 @@ def esp_idf_source_build(name, project, chip, toolchain_bundle, sdkconfig_check,
             'cp "{}/partition_table/partition-table.bin" "{}/partition_table/"'.format(tmp, install),
             'cp "{}/flasher_args.json" "{}/"'.format(tmp, install),
         ]),
-        **kwargs
+        **kwargs,
     )
 
 _OUTPUT_SUFFIXES = {

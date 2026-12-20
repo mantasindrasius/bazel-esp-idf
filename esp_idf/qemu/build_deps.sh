@@ -1,26 +1,27 @@
 #!/bin/bash
 # Builds QEMU's hermetic dependencies into one install prefix.
 #
-# Usage: build_deps.sh <py> <zig-cc> <zig-ar> <target> <ninja>
+# Usage: build_deps.sh <py> <zig-cc> <zig-ar> <target> <ninja> <make>
 #                      <qemu_src> <glib_src> <zlib_src> <libffi_src> <pcre2_src>
 #                      <pixman_src> <pkgconf_src> <dtc_src> <gvdb_src> <libintl_src>
-#                      <libgcrypt_src> <libgpgerror_src> <make>
+#                      <libgcrypt_src> <libgpgerror_src> <libiconv_src>
 #                      <install_dir_out> <marker_out>
 #
 # Every argument is an exec-root-relative path ($PWD of the action is the exec
-# root). The sources are the pinned repositories of esp_idf/qemu/sources.bzl;
-# meson is the wheel QEMU vendors in its own source. The install prefix is the
-# rule's directory output; the marker file records the absolute path the
-# generated .pc files embed (only valid inside this action's sandbox — the
-# QEMU action rewrites it, see build_qemu.sh).
+# root); <libiconv_src> is empty except for a macOS target. The sources are
+# the pinned repositories of esp_idf/qemu/sources.bzl; meson is the wheel QEMU
+# vendors in its own source. The install prefix is the rule's directory output;
+# the marker file records the absolute path the generated .pc files embed
+# (only valid inside this action's sandbox — the QEMU action rewrites it, see
+# build_qemu.sh).
 set -euo pipefail
 
 execroot=$PWD
 py=$1 zig_cc=$2 zig_ar=$3 target=$4 ninja=$5 make=${6}
 qemu_src=$7 glib_src=$8 zlib_src=$9 libffi_src=${10} pcre2_src=${11}
 pixman_src=${12} pkgconf_src=${13} dtc_src=${14} gvdb_src=${15} libintl_src=${16}
-libgcrypt_src=${17} libgpgerror_src=${18}
-install_out=${19} marker_out=${20}
+libgcrypt_src=${17} libgpgerror_src=${18} libiconv_src=${19}
+install_out=${20} marker_out=${21}
 py=$execroot/$py
 make=$execroot/$make
 
@@ -183,7 +184,8 @@ autotools() { # autotools <name> [extra configure flags...]
     CC="$work/cc" AR="$work/ar" RANLIB="$work/ranlib" \
       sh ./configure --prefix="$install" --libdir="$install/lib" \
       --disable-shared --enable-static --disable-doc "$@"
-    make -j$(nproc)
+    # getconf, not nproc: macOS has no nproc on this PATH (/usr/bin:/bin).
+    make -j"$(getconf _NPROCESSORS_ONLN)"
     make install
   )
 }
@@ -214,14 +216,24 @@ sed '/^patch_/d; /^wrapdb_version/d' "$work/glib/subprojects/pcre2.wrap" \
 rm -f "$work/glib/subprojects/libffi.wrap" "$work/glib/subprojects/zlib.wrap"
 rm -rf "$work/glib/subprojects/proxy-libintl"
 cp -rL "$execroot/$libintl_src" "$work/glib/subprojects/proxy-libintl"
-# meson's objc probe finds the macOS SDK frameworks (CoreServices, Cocoa) but
-# zig cc's C compiles cannot see them, so HAVE_CARBON/HAVE_COCOA would break
-# the C build (gunicollate.c's CoreServices include, gio's Cocoa sources);
-# QEMU's glib use needs neither. Disable both regardless of the probes.
-sed -e 's/if glib_have_carbon/if false # Carbon: zig cc C compiles cannot see the macOS SDK (esp_idf\/qemu\/build_deps.sh)/' \
-    -e 's/if glib_have_cocoa/if false # Cocoa: zig cc C compiles cannot see the macOS SDK (esp_idf\/qemu\/build_deps.sh)/' \
-    -i.bak "$work/glib/meson.build" "$work/glib/gio/meson.build"
-rm -f "$work/glib/meson.build.bak" "$work/glib/gio/meson.build.bak"
+# On darwin glib enables Objective-C (add_languages('objc')) to probe and build
+# its Carbon/Cocoa support. There is no hermetic objc compiler here: meson
+# would pick the host's clang off PATH, compile glib/gosxutils.m with it and
+# link glib's executables with it against the host SDK's frameworks. QEMU's
+# glib use needs neither Carbon nor Cocoa, so the whole block is skipped —
+# glib_have_carbon / glib_have_cocoa keep their false defaults everywhere and
+# no objc compiler is ever looked up.
+"$py" - "$work/glib/meson.build" <<'PYEOF'
+import sys
+
+path = sys.argv[1]
+s = open(path).read()
+old = "if host_system == 'darwin'\n  add_languages('objc', native: false, required: true)\n"
+new = ("if false  # no hermetic objc compiler (esp_idf/qemu/build_deps.sh)\n"
+       "  add_languages('objc', native: false, required: true)\n")
+assert old in s, "glib's darwin objc block not found"
+open(path, "w").write(s.replace(old, new))
+PYEOF
 # zig's macOS libc misses a few Apple headers glib's gio needs (see below);
 # they are darwin-only — on Linux the real libc headers must not be shadowed.
 glib_args=(-Dselinux=disabled -Dlibmount=disabled -Dlibelf=disabled \
@@ -269,7 +281,67 @@ int dn_comp(const char *, u_char *, int, u_char **, u_char **);
 int dn_expand(const u_char *, const u_char *, const u_char *, char *, int);
 #endif
 EOF
-  glib_args+=(-Dc_args=-I"$work/darwin-shim")
+  # Nor Apple's fstab.h: without it glib finds no mount-table implementation
+  # (gio/gunixmounts.c needs HAVE_FSTAB_H next to getfsstat and sys/mount.h,
+  # which zig's libc does have). The functions are in zig's libSystem.tbd; the
+  # declarations and struct layout are Apple's.
+  cat > "$work/darwin-shim/fstab.h" <<'EOF'
+#ifndef QEMU_DARWIN_SHIM_FSTAB_H
+#define QEMU_DARWIN_SHIM_FSTAB_H
+#define _PATH_FSTAB "/etc/fstab"
+#define FSTAB "/etc/fstab"
+#define FSTAB_RW "rw"
+#define FSTAB_RQ "rq"
+#define FSTAB_RO "ro"
+#define FSTAB_SW "sw"
+#define FSTAB_XX "xx"
+struct fstab {
+  char *fs_spec;
+  char *fs_file;
+  char *fs_vfstype;
+  char *fs_mntops;
+  char *fs_type;
+  int fs_freq;
+  int fs_passno;
+};
+struct fstab *getfsent(void);
+struct fstab *getfsspec(const char *);
+struct fstab *getfsfile(const char *);
+int setfsent(void);
+void endfsent(void);
+#endif
+EOF
+  # Nor iconv: macOS keeps it outside libSystem (/usr/lib/libiconv.2.dylib)
+  # and zig ships only libSystem.tbd. GNU libiconv is built static into the
+  # prefix instead, so the binaries need no iconv of the host. glib's
+  # dependency('iconv') finds it: GNU's iconv.h renames iconv_open to
+  # libiconv_open, so meson's builtin check (iconv in libc) fails against
+  # libSystem and its library check takes include/iconv.h and lib/libiconv.a;
+  # QEMU links the archive through glib's .pc.
+  if [ -z "$libiconv_src" ]; then
+    echo "build_deps.sh: a macOS target needs the libiconv source (qemu_deps' libiconv_src)" >&2
+    exit 1
+  fi
+  tree "$libiconv_src" libiconv
+  autotools libiconv --disable-nls
+  # glib probes its functions with a bare cc.has_function, a link check
+  # against zig's libSystem.tbd that never sees the headers' availability
+  # attributes. pipe2 links but is macOS 27.0+ in the headers: below that the
+  # weak-linked symbol is null and glib's g_unix_open_pipe (GMainContext's
+  # wakeup pipe) would crash. It is dropped from the probes, so glib uses its
+  # pipe + fcntl path. -Werror=unguarded-availability-new turns any other such
+  # call into a build error instead of a run-time crash.
+  "$py" - "$work/glib/meson.build" <<'PYEOF'
+import sys
+
+path = sys.argv[1]
+s = open(path).read()
+old = "  'pipe2',\n"
+assert s.count(old) == 1, "glib's pipe2 function probe not found"
+open(path, "w").write(s.replace(old, ""))
+PYEOF
+  glib_args+=(-Dc_args="-I$work/darwin-shim -I$install_abs/include -Werror=unguarded-availability-new"
+    -Dc_link_args=-L"$install_abs/lib")
   ;;
 esac
 build glib "${glib_args[@]}"
