@@ -63,9 +63,14 @@ The developer's answer, verbatim:
 
 - `scripts/compare_parity.sh` — unchanged by this decision; exits 1 on a structural difference
   (tested by `tests/compare_parity_test.sh`, green).
-- `.github/workflows/parity.yml` — unchanged; its `Compare the images` step fails while the
-  difference exists (runs 50554757801, 50556006634).
-- The changeset's `[wf 2]` row and `## Verification` carry the measured report; the row is ⛔.
+- `.github/workflows/parity.yml` — the gate stayed strict and the outputs were made identical
+  instead: `parity.yml` is green with all three images `identical` (`app.bin` `17d31f12…`,
+  `bootloader.bin` `d077f8f8…`, `partition-table.bin` `7f00b6c0…` — runs 50594364958 and
+  50615075037). The fix that made it identical: wiping `CMAKE_BUILD_TYPE` from the source-path
+  CMake invocation (`esp_idf/private/source_build.bzl`) and naming the idf.py project after the
+  firmware target.
+- The changeset's `[wf 2]` row records the full history; the macOS arm64 leg of the matrix is
+  still red on a separate chain (glib under zig's darwin libc) and is the row's ⛔.
 
 ## To override
 

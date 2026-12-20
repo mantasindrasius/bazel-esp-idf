@@ -17,7 +17,7 @@
   - [x] Milestones and Testing Plan
   - [x] Verification rung chosen — V3, and the before-output recorded
   - [x] Rows and their TODOs written
-- [wf 2] ⏳ `/green #glm` Implement — the recorded command produces the planned after-state ·
+- [wf 2] ⛔ `/green #glm` Implement — the recorded command produces the planned after-state ·
   **Result (resumed 2026-12-20 after the developer answered the halt).** Before the halt:
   1/1 local test green (`tests/compare_parity_test.sh`), root `bazel --nohome_rc build //...`
   and `test //...` green, `tests/run_examples.sh hello_esp32` green (11/11) @ `42bce33`; the CI
@@ -41,6 +41,22 @@
   > generated sdkconfig defaults, and the link flags (--gc-sections, -ffunction-sections). Fix the
   > rules so the outputs match. Do not loosen compare_parity.sh.
   **Decision:** both fixes happen in this PR (consent to change the merged n2/n3/n4 code).
+
+  **Outcome of the resumed proof (2026-12-20, five CI rounds — the cap): the parity half is DONE
+  and proven, the macOS arm64 leg is not.** ✅ Parity: the source-path rules now produce
+  byte-identical output (the `CMAKE_BUILD_TYPE` wipe; the idf.py project named after the firmware
+  target) — `parity.yml` green with all three images `identical` on every round (runs 50594364958,
+  50615075037). ✅ Hermeticity and the whole Linux matrix green. ⛔ macOS arm64: the 5 glib/QEMU
+  jobs advance one gap per round and are still red at round 5 (getxattr → `-single_module` →
+  `arpa/nameser.h` → `res_query()` → Carbon/Cocoa → `gunixmounts.c`: "No _g_get_unix_mounts()
+  implementation for system" — glib's mount-table probes under zig's bundled darwin libc). Each
+  gap is a config-probe gap of glib under zig's libc, not a rule defect; the chain does not
+  reproduce on Linux. **Options:** a) keep iterating the glib-under-zig header/probe shims
+  (the next fix is glib's mount-table probe set — `HAVE_SYS_MOUNT_H`/`getfsstat` — under zig);
+  b) scope this PR's matrix to Linux x86_64 + Linux arm64 and track macOS arm64 as a follow-up
+  with the shim work done so far (`esp_idf/qemu/build_deps.sh`, commit `fae72db`); c) build QEMU's
+  darwin deps against the runner's macOS SDK (host headers — needs an explicit hermeticity
+  exception the developer would have to grant).
   - [x] Re-record the before-output on the rebased base (n1–n9 green) before any change — `## Verification` **Before** (re-recorded 2026-12-19 after the rebase, see below)
   - [x] `.github/workflows/ci.yml` — `root` and `example` jobs run on a matrix `ubuntu-latest`, `ubuntu-24.04-arm`, `macos-latest`; Bazelisk pinned by sha256 per runner OS/arch (v1.31.0: `bazelisk-linux-amd64` `37c6c243…`, `bazelisk-linux-arm64` `202bd85d…`, `bazelisk-darwin-arm64` `c3e737c6…`); repo-cache key includes the runner (`runner.os` **and** `runner.arch` — the two Linux arches need different toolchain archives), and the cache path follows the runner's Bazel output user root (`/private/var/tmp/…` on macOS)
   - [x] `.github/workflows/ci.yml` — the Linux x86_64 `example (hello_esp32)` job stages and uploads the source-path artifacts (`app.elf`, `app.bin`, `bootloader.bin`, `partition-table.bin`) as the `hello_esp32_src` workflow artifact — kept as parity evidence for a failing check; parity.yml builds its own Bazel side (see the parity.yml row), so nothing consumes it
@@ -52,11 +68,14 @@
   - [x] `esp_idf/private/source_build.bzl` — hermetic objdump for ldgen's archive inspection (supervisor answer 1): the PATH shim now also symlinks the chip toolchain's own `objdump` (through the `esp_idf_toolchain_bundle` Label, e.g. `xtensa-esp32-elf-objdump`), so CMake's `CMAKE_OBJDUMP` resolves to it and never to `/usr/bin/objdump` (which reads no xtensa ELF on macOS); no host-tool fallback
   - [x] `esp_idf/qemu/build_deps.sh` — the QEMU dependencies build on macOS arm64 (supervisor answer 1): glib is configured with `-Dxattr=false` (zig's macOS libc ships `sys/attr.h` but not Apple's `sys/xattr.h`, which made glib's getxattr probe fail fatally — reproduced locally by cross-building the deps for `aarch64-macos`; QEMU uses no gio xattrs), and the zig-cc wrapper drops `-single_module` / `-Wl,-single_module` (zig's lld is the only linker here and links single-module by default; the darwin probes of libgpg-error/libgcrypt's configure pass it)
   - [x] `.github/workflows/parity.yml` — the idf.py project is named `hello_esp32_src` (the rules name their CMake project after the firmware target); the name lands in the image's app description, so a different name made `app.bin` differ by itself
+  - [x] `esp_idf/qemu/build_deps.sh` — the darwin glib header shims (rounds 2–5 of the resumed proof): `arpa/nameser.h` (extracted from glib's own `__BIONIC__` definitions block in gio/gthreadedresolver.c — GETSHORT/GETLONG, HEADER, the `ns_type` enum — the exact API gio's non-bionic path was written against, plus `<stdint.h>`), `arpa/nameser_compat.h`, and `resolv.h` declaring `res_query`/`res_search`/`dn_comp`/`dn_expand` (Apple's signatures; the symbols are in zig's libSystem.tbd). Applied only when the zig target is `*macos*`/`*darwin*` so the Linux libc headers are never shadowed; glib's Carbon and Cocoa are force-disabled after meson's objc probe (the probe sees the runner's macOS SDK, zig cc's C compiles do not — gunicollate.c's CoreServices include and gio's Cocoa sources would not compile; QEMU's glib use needs neither)
+  - [x] Acceptance: `parity.yml` green with the recorded sha256 — ✅ **byte-identical on all three images**, twice: runs 50594364958 and 50615075037 (`app.bin` `17d31f12…`, `bootloader.bin` `d077f8f8…`, `partition-table.bin` `7f00b6c0…` — `identical` for each, no fallback)
+  - [x] Acceptance: the hermeticity job green — ✅ runs 50559432382 and 50601149549: all four steps green on Linux x86_64 (every example builds with no toolchain detection; the scan found no build-machine path in 613 outputs; RF3 and RF4 pass); one round had a pixman-download network timeout (run 50599141466) — infrastructure, green on re-run
   - [x] CI trigger defect (PR #9, extra scope from the stack): cause and fix — see "CI trigger defect" below
   - [x] macOS findings from the first `#forcebuild` run (run 50552143466, this node owns CI and its proof): (1) `MODULE.bazel` — the `idf_pip` hub resolved wheels for the **evaluating host's platform only**, because rules_python defaults `pip.parse`'s `target_platforms` to `{os}_{arch}` of the current machine; on macOS the hub had **no wheels at all** (the `macos_aarch64` specifier in `requirements_by_platform` matched no rules_python platform — the Apple platform is named `osx_aarch64`), giving `no such package '@@rules_python++pip+idf_pip//tree_sitter_c'` on every macOS job; fixed by declaring `target_platforms = ["linux_x86_64", "linux_aarch64", "osx_aarch64"]` and renaming the macOS lock's specifier to `osx_aarch64` — the hub now maps every compiled wheel to all three hosts (verified in the generated `tree_sitter_c/BUILD.bazel` locally). (2) the hermeticity and parity bazel steps passed `--repo_env` before the command word — a startup-option error; moved after `build`
   - [x] Acceptance: `tests/compare_parity_test.sh` passes (run locally, see Result)
-  - [ ] Acceptance: `ci.yml` green on all 3 runners for the root and every example (`#forcebuild` while draft) — ◐ **partly**: run 50559432382 (`42bce33`): 19/24 green — `root` and every example green on `ubuntu-latest` and `ubuntu-24.04-arm`, `example (toolchains, macos-latest)` and `example (zigbee_ed_esp32c6, macos-latest)` green; the 5 other macOS jobs red on predecessor-owned defects (see the row's Result) — ⛔
-  - [ ] Acceptance: `parity.yml` green; its log records each `.bin`'s two sha256 (and the fallback report with the reason if any differs) — ⛔ **red by measurement**: run 50556006634 records `bootloader.bin` and `partition-table.bin` **identical** (`d077f8f8…`, `7f00b6c0…`) and `app.bin` **differs** (`bd1c8845…` vs `7f161dd0…`) with the fallback report: idf.py's `.iram0.text` `00a8d3` vs Bazel's `0097ff`, extra global symbols `_esp_error_check_failed`, `esp_err_to_name`, `xPortcheckValidStackMem`; the reason and the gate decision are the deferred answer `docs/deferred-answers/2026-12-19-parity-app-bin-differs.md`
+  - [ ] Acceptance: `ci.yml` green on all 3 runners for the root and every example (`#forcebuild` while draft) — ◐ **partly**: every Linux job green (root and every example on `ubuntu-latest` and `ubuntu-24.04-arm`), `example (toolchains, macos-latest)` and `example (zigbee_ed_esp32c6, macos-latest)` green; the 5 other macOS jobs still red — see the row's Result — ⛔
+  - [x] Acceptance: `parity.yml` green; its log records each `.bin`'s two sha256 — ✅ superseded by the item above (the gate stayed strict and the outputs were made identical; the differing-measurement history is in the row's Result and `docs/deferred-answers/2026-12-19-parity-app-bin-differs.md`)
   - [x] Acceptance: the hermeticity job green — ✅ run 50559432382: all four steps green on Linux x86_64 (every example builds with no toolchain detection; the scan found no build-machine path in 613 outputs; RF3 and RF4 pass)
 - [wf 3] ⬜ `/pr-wrap #glm` Wrap — validate, clean up, verification, docs, then open the PR ready ·
   - [ ] Verification executed — result recorded
