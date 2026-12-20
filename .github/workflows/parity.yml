@@ -1,0 +1,155 @@
+# The idf.py parity check: the same project — examples/hello_esp32's source path —
+# built twice, once by Bazel (the rules under test) and once by idf.py in Espressif's
+# own v6.1.1 container (the reference), then scripts/compare_parity.sh compares the
+# images. The two builds run as two jobs of THIS workflow and pass the images through
+# a same-run artifact — the simpler of the changeset's two options (a same-run
+# artifact needs no run lookup and works identically on a PR, on main and on a
+# `#forcebuild` dispatch).
+name: Parity
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    # Draft PRs run no build checks; `#forcebuild` in a PR comment starts them (forcebuild.yml).
+    types: [opened, synchronize, reopened, ready_for_review]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pull-requests: read
+
+concurrency:
+  group: parity-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # The draft gate: see ci.yml's `gate` job for why this reads the PR's current state
+  # from the API instead of the event payload's `draft` snapshot.
+  gate:
+    name: gate (build checks run?)
+    runs-on: ubuntu-latest
+    outputs:
+      build: ${{ steps.decide.outputs.build }}
+    steps:
+      - id: decide
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          set -eu
+          if [ "${{ github.event_name }}" != "pull_request" ]; then
+            build=true
+          elif [ "${{ github.event.action }}" = "ready_for_review" ]; then
+            build=true
+          else
+            build=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" \
+              --jq 'if .draft then "false" else "true" end')
+          fi
+          echo "build=$build" >> "$GITHUB_OUTPUT"
+
+  bazel:
+    name: bazel build (hello_esp32 source path)
+    needs: gate
+    if: needs.gate.outputs.build == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Bazelisk
+        run: |
+          set -eu
+          curl -fsSL -o /tmp/bazelisk \
+            https://github.com/bazelbuild/bazelisk/releases/download/v1.31.0/bazelisk-linux-amd64
+          echo "37c6c243a5a0d2cb6a16a74012c108c47ae9eb5c0455251881e66e7f393a4ce1  /tmp/bazelisk" | sha256sum -c -
+          install -m 0755 /tmp/bazelisk /usr/local/bin/bazel
+          bazel --version
+
+      - name: Cache the Bazel repository cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/bazel/_bazel_runner/cache/repos
+          key: bazel-repos-${{ runner.os }}-${{ runner.arch }}-parity-${{ hashFiles('examples/hello_esp32/MODULE.bazel.lock') }}
+          restore-keys: |
+            bazel-repos-${{ runner.os }}-${{ runner.arch }}-parity-
+
+      - name: Build the source-path firmware
+        working-directory: examples/hello_esp32
+        run: bazel --nohome_rc build --repo_env=BAZEL_DO_NOT_DETECT_CPP_TOOLCHAIN=1 :hello_esp32_src
+
+      - name: Stage the Bazel images
+        run: |
+          set -eu
+          out=examples/hello_esp32/bazel-bin
+          mkdir -p "$RUNNER_TEMP/parity/bazel"
+          cp "$out/hello_esp32_src_build/hello_esp32_src.elf" "$RUNNER_TEMP/parity/bazel/app.elf"
+          cp "$out/hello_esp32_src.bin"                       "$RUNNER_TEMP/parity/bazel/app.bin"
+          cp "$out/hello_esp32_src.bootloader.bin"            "$RUNNER_TEMP/parity/bazel/bootloader.bin"
+          cp "$out/hello_esp32_src.partition-table.bin"       "$RUNNER_TEMP/parity/bazel/partition-table.bin"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bazel-parity
+          path: ${{ runner.temp }}/parity/bazel
+          if-no-files-found: error
+
+  idf:
+    name: idf.py build and compare (espressif/idf:v6.1.1)
+    needs: [gate, bazel]
+    if: needs.gate.outputs.build == 'true'
+    runs-on: ubuntu-latest
+    container:
+      image: espressif/idf:v6.1.1
+      # The image's `idf` user cannot write into the runner-owned workspace mounts.
+      options: --user root
+    env:
+      # The parity build must fetch nothing: a minimal project needs no managed
+      # components, so the IDF component manager stays off.
+      IDF_COMPONENT_MANAGER: '0'
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: bazel-parity
+          path: bazel-parity
+
+      # examples/hello_esp32 is a Bazel workspace, so the idf.py side gets a minimal
+      # project shell around the same source file and the same sdkconfig.defaults —
+      # plus the reproducible-build setting the rules force (n3). The project name is
+      # the rules' own (the firmware target name): it lands in the image's app
+      # description, so a different name would make app.bin differ by itself.
+      - name: Build the same project with idf.py
+        run: |
+          set -eu
+          proj=/tmp/idfproj
+          mkdir -p "$proj/main"
+          cp examples/hello_esp32/main/hello.c "$proj/main/hello.c"
+          cp examples/hello_esp32/sdkconfig.defaults "$proj/sdkconfig.defaults"
+          printf 'CONFIG_APP_REPRODUCIBLE_BUILD=y\n' >> "$proj/sdkconfig.defaults"
+          cat > "$proj/CMakeLists.txt" <<'EOF'
+          cmake_minimum_required(VERSION 3.16)
+          include($ENV{IDF_PATH}/tools/cmake/project.cmake)
+          project(hello_esp32_src)
+          EOF
+          cat > "$proj/main/CMakeLists.txt" <<'EOF'
+          idf_component_register(SRCS "hello.c")
+          EOF
+          cd "$proj"
+          # The image's entrypoint.sh (which extends PATH with the toolchains) may not
+          # run in an Actions job container; export.sh is idempotent.
+          . "$IDF_PATH/export.sh" >/dev/null
+          idf.py set-target esp32
+          idf.py build
+
+      - name: Compare the images
+        run: |
+          set -eu
+          build=/tmp/idfproj/build
+          mkdir -p /tmp/parity/idf
+          cp "$build/hello_esp32_src.elf"                   /tmp/parity/idf/app.elf
+          cp "$build/hello_esp32_src.bin"                   /tmp/parity/idf/app.bin
+          cp "$build/bootloader/bootloader.bin"             /tmp/parity/idf/bootloader.bin
+          cp "$build/partition_table/partition-table.bin"   /tmp/parity/idf/partition-table.bin
+          sh "$GITHUB_WORKSPACE/scripts/compare_parity.sh" \
+            "$GITHUB_WORKSPACE/bazel-parity" /tmp/parity/idf

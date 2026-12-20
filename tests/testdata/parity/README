@@ -1,0 +1,3 @@
+Fixtures of tests/compare_parity_test.sh: three output directories with the files that
+scripts/compare_parity.sh compares (bootloader.bin, partition-table.bin, app.bin).
+bazel and idf_same are byte-identical; idf_diff has a different app.bin and no ELF.

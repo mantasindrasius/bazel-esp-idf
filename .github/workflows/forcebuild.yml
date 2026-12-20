@@ -52,7 +52,7 @@ jobs:
           }
 
           : > runs.txt
-          for wf in ci.yml; do
+          for wf in ci.yml parity.yml; do
             gh workflow run "$wf" --repo "$REPO" --ref "$ref"
             id=""
             for _ in $(seq 1 30); do

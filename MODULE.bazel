@@ -239,8 +239,17 @@ pip.parse(
     requirements_by_platform = {
         "//esp_idf/python:requirements_lock_linux_x86_64.txt": "linux_x86_64",
         "//esp_idf/python:requirements_lock_linux_aarch64.txt": "linux_aarch64",
-        "//esp_idf/python:requirements_lock_macos_aarch64.txt": "macos_aarch64",
+        "//esp_idf/python:requirements_lock_macos_aarch64.txt": "osx_aarch64",
     },
+    # All three supported hosts: without this the hub is generated for the current
+    # host's platform only (rules_python defaults target_platforms to "{os}_{arch}"
+    # of the machine evaluating the hub), so every other host resolves no wheels.
+    # rules_python names the Apple platform `osx_aarch64`.
+    target_platforms = [
+        "linux_x86_64",
+        "linux_aarch64",
+        "osx_aarch64",
+    ],
 )
 use_repo(pip, "idf_pip")
 

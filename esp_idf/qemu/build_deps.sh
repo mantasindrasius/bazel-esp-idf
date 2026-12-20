@@ -37,6 +37,11 @@ cat > "$work/cc" <<EOF
 args=()
 for a in "\$@"; do
   [ "\$a" = "-cpp" ] && continue
+  # zig's lld is the only linker here and links single-module by default; the
+  # darwin probes of libgpg-error/libgcrypt's configure and of meson pass
+  # -single_module, which zig cc rejects outright.
+  [ "\$a" = "-single_module" ] && continue
+  [ "\$a" = "-Wl,-single_module" ] && continue
   # zig cc warns about its own internal -c when compiling to assembly (-S);
   # -Werror would turn that warning into a configure failure.
   [ "\$a" = "-Werror" ] && continue
@@ -209,12 +214,65 @@ sed '/^patch_/d; /^wrapdb_version/d' "$work/glib/subprojects/pcre2.wrap" \
 rm -f "$work/glib/subprojects/libffi.wrap" "$work/glib/subprojects/zlib.wrap"
 rm -rf "$work/glib/subprojects/proxy-libintl"
 cp -rL "$execroot/$libintl_src" "$work/glib/subprojects/proxy-libintl"
-build glib \
-  -Dselinux=disabled -Dlibmount=disabled -Dlibelf=disabled \
+# meson's objc probe finds the macOS SDK frameworks (CoreServices, Cocoa) but
+# zig cc's C compiles cannot see them, so HAVE_CARBON/HAVE_COCOA would break
+# the C build (gunicollate.c's CoreServices include, gio's Cocoa sources);
+# QEMU's glib use needs neither. Disable both regardless of the probes.
+sed -e 's/if glib_have_carbon/if false # Carbon: zig cc C compiles cannot see the macOS SDK (esp_idf\/qemu\/build_deps.sh)/' \
+    -e 's/if glib_have_cocoa/if false # Cocoa: zig cc C compiles cannot see the macOS SDK (esp_idf\/qemu\/build_deps.sh)/' \
+    -i.bak "$work/glib/meson.build" "$work/glib/gio/meson.build"
+rm -f "$work/glib/meson.build.bak" "$work/glib/gio/meson.build.bak"
+# zig's macOS libc misses a few Apple headers glib's gio needs (see below);
+# they are darwin-only — on Linux the real libc headers must not be shadowed.
+glib_args=(-Dselinux=disabled -Dlibmount=disabled -Dlibelf=disabled \
   -Ddtrace=disabled -Dsystemtap=disabled -Dsysprof=disabled \
   -Ddocumentation=false -Dman-pages=disabled -Dtests=false \
   -Dinstalled_tests=false -Dintrospection=disabled -Dglib_debug=disabled \
-  -Dnls=disabled
+  -Dnls=disabled -Dxattr=false)
+case "$target" in
+*macos* | *darwin*)
+  # zig's macOS libc ships sys/attr.h but not Apple's sys/xattr.h, so glib's
+  # getxattr probe fails and meson errors out; QEMU uses no gio xattrs.
+  # It also misses Apple's arpa/nameser.h and resolv.h, which glib's gio
+  # includes through gnetworking.h; the resolver symbols themselves
+  # (res_query, dn_expand, dn_skipname) are in zig's libSystem.tbd. glib
+  # carries the nameser definitions it needs for platforms without the
+  # header (its __BIONIC__ fallback in gio/gthreadedresolver.c) — the shim
+  # reuses exactly that block, so gio gets the API it was written against.
+  mkdir -p "$work/darwin-shim/arpa"
+  {
+    echo '#ifndef QEMU_DARWIN_SHIM_ARPA_NAMESER_H'
+    echo '#define QEMU_DARWIN_SHIM_ARPA_NAMESER_H'
+    echo '#include <sys/types.h>'
+    echo '#include <stdint.h>'
+    # The block between glib's __BIONIC__ guard and its #endif, guards stripped.
+    awk '/#if defined __BIONIC__/ {copy = 1; next}
+         /#endif \/\* __BIONIC__ \*\// {copy = 0}
+         copy' "$work/glib/gio/gthreadedresolver.c"
+    echo '#endif'
+  } > "$work/darwin-shim/arpa/nameser.h"
+  cat > "$work/darwin-shim/arpa/nameser_compat.h" <<'EOF'
+#ifndef QEMU_DARWIN_SHIM_ARPA_NAMESER_COMPAT_H
+#define QEMU_DARWIN_SHIM_ARPA_NAMESER_COMPAT_H
+#endif
+EOF
+  cat > "$work/darwin-shim/resolv.h" <<'EOF'
+#ifndef QEMU_DARWIN_SHIM_RESOLV_H
+#define QEMU_DARWIN_SHIM_RESOLV_H
+#include <sys/types.h>
+/* The declarations of Apple's resolv.h that glib's gio probes and uses; the
+ * symbols are in zig's libSystem.tbd (libresolv re-export). gio declares
+ * dn_expand and res_query itself, identically (gio/gthreadedresolver.c). */
+int res_query(const char *, int, int, u_char *, int);
+int res_search(const char *, int, int, u_char *, int);
+int dn_comp(const char *, u_char *, int, u_char **, u_char **);
+int dn_expand(const u_char *, const u_char *, const u_char *, char *, int);
+#endif
+EOF
+  glib_args+=(-Dc_args=-I"$work/darwin-shim")
+  ;;
+esac
+build glib "${glib_args[@]}"
 
 # The absolute install path the .pc files embed; the QEMU action's rewrite
 # reads it from the marker.
