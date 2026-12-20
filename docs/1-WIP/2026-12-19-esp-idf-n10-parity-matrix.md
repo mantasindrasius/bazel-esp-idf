@@ -17,7 +17,8 @@
   - [x] Milestones and Testing Plan
   - [x] Verification rung chosen — V3, and the before-output recorded
   - [x] Rows and their TODOs written
-- [wf 2] ⏳ `/green #glm` Implement — the recorded command produces the planned after-state ·
+- [wf 2] ⛔ `/green #glm` Implement — the recorded command produces the planned after-state ·
+  **Result: 1/1 local test green (`tests/compare_parity_test.sh`), root `bazel --nohome_rc build //...` and `test //...` green, `tests/run_examples.sh hello_esp32` green (11/11) @ `42bce33`; the CI proof halts on two blockers this node must not implement:** (1) **macOS arm64 jobs red on predecessor-owned defects** — run 50559432382: 19/24 jobs green, the 5 macOS failures are n4's QEMU-from-source build failing on the real macOS arm64 runner (glib: "No getxattr implementation found in C library or libxattr"; zig-cc: "unsupported linker arg: -single_module") and n2/n3's foreign_cc cmake integration inspecting archives with `/usr/bin/objdump`, which reads no xtensa ELF on macOS — the Inherited Dependencies table's "QEMU from source on 3 hosts | n4 | green" was never proven on a macOS runner and the tree disproves it. (2) **`parity.yml` red by measurement** — `app.bin` structurally differs (`docs/deferred-answers/2026-12-19-parity-app-bin-differs.md`); the fix changes what the source-path rules produce, which this node must not. **Options:** a) the source-path/QEMU owners fix the macOS builds and the config delta, and this row's CI proof re-runs (recommended); b) the developer rescopes this PR (Linux-only matrix, or parity as an informational job — see the deferred answer); c) consent to fix the predecessor-owned defects in this PR after all.
   - [x] Re-record the before-output on the rebased base (n1–n9 green) before any change — `## Verification` **Before** (re-recorded 2026-12-19 after the rebase, see below)
   - [x] `.github/workflows/ci.yml` — `root` and `example` jobs run on a matrix `ubuntu-latest`, `ubuntu-24.04-arm`, `macos-latest`; Bazelisk pinned by sha256 per runner OS/arch (v1.31.0: `bazelisk-linux-amd64` `37c6c243…`, `bazelisk-linux-arm64` `202bd85d…`, `bazelisk-darwin-arm64` `c3e737c6…`); repo-cache key includes the runner (`runner.os` **and** `runner.arch` — the two Linux arches need different toolchain archives), and the cache path follows the runner's Bazel output user root (`/private/var/tmp/…` on macOS)
   - [x] `.github/workflows/ci.yml` — the Linux x86_64 `example (hello_esp32)` job stages and uploads the source-path artifacts (`app.elf`, `app.bin`, `bootloader.bin`, `partition-table.bin`) as the `hello_esp32_src` workflow artifact — kept as parity evidence for a failing check; parity.yml builds its own Bazel side (see the parity.yml row), so nothing consumes it
@@ -28,9 +29,9 @@
   - [x] CI trigger defect (PR #9, extra scope from the stack): cause and fix — see "CI trigger defect" below
   - [x] macOS findings from the first `#forcebuild` run (run 50552143466, this node owns CI and its proof): (1) `MODULE.bazel` — the `idf_pip` hub resolved wheels for the **evaluating host's platform only**, because rules_python defaults `pip.parse`'s `target_platforms` to `{os}_{arch}` of the current machine; on macOS the hub had **no wheels at all** (the `macos_aarch64` specifier in `requirements_by_platform` matched no rules_python platform — the Apple platform is named `osx_aarch64`), giving `no such package '@@rules_python++pip+idf_pip//tree_sitter_c'` on every macOS job; fixed by declaring `target_platforms = ["linux_x86_64", "linux_aarch64", "osx_aarch64"]` and renaming the macOS lock's specifier to `osx_aarch64` — the hub now maps every compiled wheel to all three hosts (verified in the generated `tree_sitter_c/BUILD.bazel` locally). (2) the hermeticity and parity bazel steps passed `--repo_env` before the command word — a startup-option error; moved after `build`
   - [x] Acceptance: `tests/compare_parity_test.sh` passes (run locally, see Result)
-  - [ ] Acceptance: `ci.yml` green on all 3 runners for the root and every example (`#forcebuild` while draft)
-  - [ ] Acceptance: `parity.yml` green; its log records each `.bin`'s two sha256 (and the fallback report with the reason if any differs)
-  - [ ] Acceptance: the hermeticity job green
+  - [ ] Acceptance: `ci.yml` green on all 3 runners for the root and every example (`#forcebuild` while draft) — ◐ **partly**: run 50559432382 (`42bce33`): 19/24 green — `root` and every example green on `ubuntu-latest` and `ubuntu-24.04-arm`, `example (toolchains, macos-latest)` and `example (zigbee_ed_esp32c6, macos-latest)` green; the 5 other macOS jobs red on predecessor-owned defects (see the row's Result) — ⛔
+  - [ ] Acceptance: `parity.yml` green; its log records each `.bin`'s two sha256 (and the fallback report with the reason if any differs) — ⛔ **red by measurement**: run 50556006634 records `bootloader.bin` and `partition-table.bin` **identical** (`d077f8f8…`, `7f00b6c0…`) and `app.bin` **differs** (`bd1c8845…` vs `7f161dd0…`) with the fallback report: idf.py's `.iram0.text` `00a8d3` vs Bazel's `0097ff`, extra global symbols `_esp_error_check_failed`, `esp_err_to_name`, `xPortcheckValidStackMem`; the reason and the gate decision are the deferred answer `docs/deferred-answers/2026-12-19-parity-app-bin-differs.md`
+  - [x] Acceptance: the hermeticity job green — ✅ run 50559432382: all four steps green on Linux x86_64 (every example builds with no toolchain detection; the scan found no build-machine path in 613 outputs; RF3 and RF4 pass)
 - [wf 3] ⬜ `/pr-wrap #glm` Wrap — validate, clean up, verification, docs, then open the PR ready ·
   - [ ] Verification executed — result recorded
   - [ ] `docs/architecture.md` — apply the `### Architecture Update` (CI section)
@@ -207,9 +208,15 @@ green) at green start, 2026-12-19.
    The test fixes the comparator's contract on `tests/testdata/parity/`: identical outputs → exit 0
    and `<file> … identical` per `.bin`; a differing `app.bin` → `app.bin … differs`, the fallback
    runs and names the missing `app.elf`, non-zero exit; a missing file → exit 2.
-**After:** command 1 lists the 3 runners and the `espressif/idf:v6.1.1` container; command 2 is
-all green; command 3 shows identical sha256 for all three `.bin`s, or an equal fallback report with
-its reason recorded here; command 4 passes.
+**After:** measured 2026-12-19/20 on this branch, commits `0f303b9`…`42bce33`:
+1. command 1 lists the 3 runners (`ubuntu-latest`, `ubuntu-24.04-arm`, `macos-latest`) on `root` and
+   `example`, and the `espressif/idf:v6.1.1` container in `parity.yml` — ✅
+2. command 2 — ◐ 19/24 jobs green (run 50559432382); the 5 macOS jobs red on predecessor-owned
+   defects (n4 QEMU from source, n2/n3 foreign_cc objdump) — ⛔, see the row's Result
+3. command 3 — the parity log records `bootloader.bin` and `partition-table.bin` identical and
+   `app.bin` differs with the section-size and global-symbol report; the reason and gate decision
+   are the deferred answer `docs/deferred-answers/2026-12-19-parity-app-bin-differs.md` — ⛔
+4. command 4 passes — ✅
 
 **Why this is the right rung.** Nothing in a build output changes, so there is no behaviour to
 test with a fail→pass test; the CI configuration can only be proven by running it (V3). The one
@@ -324,6 +331,13 @@ failure.
 (`bazel build //...`, `tests/run_examples.sh <example>` for each); only CI configuration and one
 script change. A runner that cannot build an example is a finding to fix in this PR before it
 merges, never a reason to drop the runner silently.
+
+## Deferred Answers
+
+- `docs/deferred-answers/2026-12-19-parity-app-bin-differs.md` — the idf.py app image keeps
+  error-check/stack-check code the Bazel source path drops; parity stays red until the delta is
+  fixed by the node that owns the source path (recommended), or the developer picks one of the
+  recorded alternatives.
 
 ## References
 
