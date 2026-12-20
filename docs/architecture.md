@@ -245,8 +245,7 @@ built from source on the zig host toolchain — never the prebuilt Espressif bin
 CI hosts to them. The build configures `--target-list=xtensa-softmmu,riscv32-softmmu` with SDL,
 audio, slirp, gtk, vnc and opengl off, and statically links its dependencies (every one built
 with `--default-library=static`): `ldd` on the binaries shows only the host libc components of
-the zig target, and on macOS `otool -L` shows `libSystem.B.dylib` and `libiconv.2.dylib` (macOS
-keeps iconv outside libSystem).
+the zig target, and on macOS `otool -L` shows only `libSystem.B.dylib`.
 
 `esp_idf/qemu/build.bzl` holds the two rules that do it: `qemu_deps` builds the dependency
 prefix (meson and autotools builds driven by `build_deps.sh`), and `qemu` runs QEMU's own
@@ -281,6 +280,7 @@ sources:
 | berkeley-testfloat-3 | revision `e7af9751` (QEMU's own pin) | QEMU subproject: TCG float tests |
 | libgpg-error | 1.62 | libgcrypt's prerequisite |
 | libgcrypt | 1.12.5 | the esp32 machine's flash-encryption, AES and RSA models |
+| GNU libiconv | 1.19.1 (macOS host only) | glib's iconv: macOS keeps the system iconv outside libSystem |
 
 The glib subproject sources (pcre2, gvdb, proxy-libintl) and the QEMU subproject sources
 (keycodemapdb, softfloat, testfloat) are overlaid into their parent trees by the build script —
@@ -300,11 +300,15 @@ it hermetic and correct:
   `SetFile`; zig's linker signs arm64 Mach-O ad hoc itself.
 - **Header and link shims** for what zig's darwin libc lacks, with Apple's declarations and the
   symbols resolved through zig's `libSystem.tbd`: `arpa/nameser.h` (glib's own `__BIONIC__`
-  definitions), `resolv.h`, `fstab.h` (glib's mount table) and `util.h` (QEMU's `openpty`). iconv
-  lives outside libSystem on macOS (`/usr/lib/libiconv.2.dylib`), so the dependency prefix carries
-  a `libiconv.tbd` text stub with Apple's install name and public iconv API — nothing is read
-  from the host at build time. glib runs with `-Dxattr=false` and QEMU with `--disable-virtfs`
+  definitions), `resolv.h`, `fstab.h` (glib's mount table) and `util.h` (QEMU's `openpty`). glib runs with `-Dxattr=false` and QEMU with `--disable-virtfs`
   (no `sys/xattr.h`); `block/file-posix.c` always includes `sys/mount.h` on Apple.
+- **iconv from source.** macOS keeps iconv outside libSystem (`/usr/lib/libiconv.2.dylib`), so
+  the dependency prefix carries GNU libiconv, built static. `qemu_deps` takes it through a
+  `select` on `@platforms//os:macos` (`libiconv_src` in `esp_idf/qemu/BUILD.bazel`), so a Linux
+  host never fetches it and glib keeps glibc's iconv there. GNU's `iconv.h` renames `iconv_open`
+  to `libiconv_open`, so meson's builtin iconv check fails against libSystem and glib's
+  `dependency('iconv')` takes `include/iconv.h` and `lib/libiconv.a`; QEMU links the archive
+  through glib's `.pc`.
 - **Availability.** A bare meson `has_function` is a link check against `libSystem.tbd` and never
   sees the headers' availability attributes, so a function newer than the deployment target
   links weak and is null at run time. glib's `pipe2` (macOS 27+) is dropped from its probes and

@@ -52,8 +52,8 @@ dependency built from a pinned source archive too.
 - No host library is linked: the QEMU binaries and their dependencies are built from pinned
   sources with static linking; `ldd` on the binaries shows only the host libc components of the
   zig target (libm/libc/libresolv/libpthread/libdl/librt) on Linux, and `otool -L` only
-  `libSystem.B.dylib` and `libiconv.2.dylib` (the system iconv, outside libSystem) on macOS
-  arm64. The boot tests run on Linux x86_64, Linux arm64 and macOS arm64. Every source archive
+  `libSystem.B.dylib` on macOS arm64 (iconv, which macOS keeps outside libSystem, is GNU
+  libiconv built from source). The boot tests run on Linux x86_64, Linux arm64 and macOS arm64. Every source archive
   is pinned with `sha256` in `esp_idf/qemu/sources.bzl`; the list and versions are in
   [Architecture § QEMU](../architecture.md#qemu).
 - No build action downloads anything at build time: the sources come from the `esp_idf` module
@@ -115,7 +115,7 @@ nothing extra for a boot test.
 ### Hermeticity
 
 - ✅ The QEMU binaries load no host library (only the zig target's libc components; on macOS
-  libSystem and the system's libiconv).
+  only libSystem).
 - ✅ The QEMU build and the boot tests run on Linux x86_64, Linux arm64 and macOS arm64.
 
 ## Related Documentation

@@ -266,7 +266,7 @@ def esp_idf_source_build(name, project, chip, toolchain_bundle, sdkconfig_check,
             'cp "{}/partition_table/partition-table.bin" "{}/partition_table/"'.format(tmp, install),
             'cp "{}/flasher_args.json" "{}/"'.format(tmp, install),
         ]),
-        **kwargs
+        **kwargs,
     )
 
 _OUTPUT_SUFFIXES = {

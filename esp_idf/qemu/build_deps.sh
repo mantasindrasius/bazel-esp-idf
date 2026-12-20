@@ -1,26 +1,27 @@
 #!/bin/bash
 # Builds QEMU's hermetic dependencies into one install prefix.
 #
-# Usage: build_deps.sh <py> <zig-cc> <zig-ar> <target> <ninja>
+# Usage: build_deps.sh <py> <zig-cc> <zig-ar> <target> <ninja> <make>
 #                      <qemu_src> <glib_src> <zlib_src> <libffi_src> <pcre2_src>
 #                      <pixman_src> <pkgconf_src> <dtc_src> <gvdb_src> <libintl_src>
-#                      <libgcrypt_src> <libgpgerror_src> <make>
+#                      <libgcrypt_src> <libgpgerror_src> <libiconv_src>
 #                      <install_dir_out> <marker_out>
 #
 # Every argument is an exec-root-relative path ($PWD of the action is the exec
-# root). The sources are the pinned repositories of esp_idf/qemu/sources.bzl;
-# meson is the wheel QEMU vendors in its own source. The install prefix is the
-# rule's directory output; the marker file records the absolute path the
-# generated .pc files embed (only valid inside this action's sandbox — the
-# QEMU action rewrites it, see build_qemu.sh).
+# root); <libiconv_src> is empty except for a macOS target. The sources are
+# the pinned repositories of esp_idf/qemu/sources.bzl; meson is the wheel QEMU
+# vendors in its own source. The install prefix is the rule's directory output;
+# the marker file records the absolute path the generated .pc files embed
+# (only valid inside this action's sandbox — the QEMU action rewrites it, see
+# build_qemu.sh).
 set -euo pipefail
 
 execroot=$PWD
 py=$1 zig_cc=$2 zig_ar=$3 target=$4 ninja=$5 make=${6}
 qemu_src=$7 glib_src=$8 zlib_src=$9 libffi_src=${10} pcre2_src=${11}
 pixman_src=${12} pkgconf_src=${13} dtc_src=${14} gvdb_src=${15} libintl_src=${16}
-libgcrypt_src=${17} libgpgerror_src=${18}
-install_out=${19} marker_out=${20}
+libgcrypt_src=${17} libgpgerror_src=${18} libiconv_src=${19}
+install_out=${20} marker_out=${21}
 py=$execroot/$py
 make=$execroot/$make
 
@@ -310,29 +311,19 @@ int setfsent(void);
 void endfsent(void);
 #endif
 EOF
-  # Nor a link stub for iconv: macOS keeps it outside libSystem, in
-  # /usr/lib/libiconv.2.dylib, and zig ships only libSystem.tbd. glib links
-  # -liconv (g_convert), and QEMU inherits it through glib's .pc. The stub
-  # names Apple's install name, version and public iconv API (iconv.h), the
-  # same kind of text stub as zig's libSystem.tbd: the build reads nothing from
-  # the host, and the binaries load the system's iconv at run time — as on
-  # Linux, where iconv is part of the host glibc. It sits in the prefix's lib/
-  # so the QEMU action's -L finds it too.
-  cat > "$install/lib/libiconv.tbd" <<'EOF'
---- !tapi-tbd
-tbd-version:     4
-targets:         [ arm64-macos, x86_64-macos ]
-install-name:    '/usr/lib/libiconv.2.dylib'
-current-version: 7
-compatibility-version: 7
-exports:
-  - targets:         [ arm64-macos, x86_64-macos ]
-    symbols:         [ ___iconv, ___iconv_free_list, ___iconv_get_list,
-                       __libiconv_version, _iconv, _iconv_canonicalize,
-                       _iconv_close, _iconv_open, _iconv_open_into, _iconvctl,
-                       _iconvlist, _libiconv_set_relocation_prefix ]
-...
-EOF
+  # Nor iconv: macOS keeps it outside libSystem (/usr/lib/libiconv.2.dylib)
+  # and zig ships only libSystem.tbd. GNU libiconv is built static into the
+  # prefix instead, so the binaries need no iconv of the host. glib's
+  # dependency('iconv') finds it: GNU's iconv.h renames iconv_open to
+  # libiconv_open, so meson's builtin check (iconv in libc) fails against
+  # libSystem and its library check takes include/iconv.h and lib/libiconv.a;
+  # QEMU links the archive through glib's .pc.
+  if [ -z "$libiconv_src" ]; then
+    echo "build_deps.sh: a macOS target needs the libiconv source (qemu_deps' libiconv_src)" >&2
+    exit 1
+  fi
+  tree "$libiconv_src" libiconv
+  autotools libiconv --disable-nls
   # glib probes its functions with a bare cc.has_function, a link check
   # against zig's libSystem.tbd that never sees the headers' availability
   # attributes. pipe2 links but is macOS 27.0+ in the headers: below that the
@@ -349,7 +340,7 @@ old = "  'pipe2',\n"
 assert s.count(old) == 1, "glib's pipe2 function probe not found"
 open(path, "w").write(s.replace(old, ""))
 PYEOF
-  glib_args+=(-Dc_args="-I$work/darwin-shim -Werror=unguarded-availability-new"
+  glib_args+=(-Dc_args="-I$work/darwin-shim -I$install_abs/include -Werror=unguarded-availability-new"
     -Dc_link_args=-L"$install_abs/lib")
   ;;
 esac

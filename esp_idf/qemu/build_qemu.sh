@@ -17,8 +17,7 @@
 #   --target-list=xtensa-softmmu,riscv32-softmmu
 # with SDL, audio, slirp, gtk, vnc and opengl off and no crypto backend (QEMU's
 # crypto builds on glib's), and the produced binaries load only the host
-# libc / libSystem of the zig target (on macOS also the system's libiconv,
-# which macOS keeps outside libSystem — see build_deps.sh).
+# libc / libSystem of the zig target.
 set -euo pipefail
 set -x
 

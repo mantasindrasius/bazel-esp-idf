@@ -191,10 +191,23 @@ _LIBGPGERROR_SHA256 = "d83366a8b18ed79fcd8225bf5711bf7091edde40728b6a490b8ad0a7c
 _LIBGPGERROR_STRIP_PREFIX = "libgpg-error-1.62"
 _LIBGPGERROR_TYPE = "tar.bz2"
 
+# GNU libiconv 1.19.1: glib's iconv on macOS, where the system's iconv is a
+# dylib outside libSystem (zig ships only libSystem.tbd). Built static into the
+# dependency prefix, and only for a macOS host (`qemu_deps`' `libiconv_src` is
+# a select): on Linux glib uses the host glibc's iconv and this is never fetched.
+_LIBICONV_URL = "https://ftp.gnu.org/gnu/libiconv/libiconv-1.19.1.tar.gz"
+_LIBICONV_MIRROR_URLS = [
+    "https://ftpmirror.gnu.org/libiconv/libiconv-1.19.1.tar.gz",
+    "https://mirror.csclub.uwaterloo.ca/gnu/libiconv/libiconv-1.19.1.tar.gz",
+]
+_LIBICONV_SHA256 = "9a06844846d664d7122161700c10a64480d7c7bcead3091925a785b38c91edab"
+_LIBICONV_STRIP_PREFIX = "libiconv-1.19.1"
+
 def qemu_sources(module_ctx):
     """Creates the pinned source repositories of the QEMU build."""
     _ignore = module_ctx
     mirror_urls = {
+        "qemu_libiconv_src": _LIBICONV_MIRROR_URLS,
         "qemu_pixman_src": _PIXMAN_MIRROR_URLS,
     }
     for name, url, sha256, strip_prefix, type, patch_url, patch_sha256, patch_strip_prefix in [
@@ -213,6 +226,7 @@ def qemu_sources(module_ctx):
         ("qemu_testfloat_src", _TESTFLOAT_URL, _TESTFLOAT_SHA256, _TESTFLOAT_STRIP_PREFIX, "", "", "", ""),
         ("qemu_libgcrypt_src", _LIBGCRYPT_URL, _LIBGCRYPT_SHA256, _LIBGCRYPT_STRIP_PREFIX, _LIBGCRYPT_TYPE, "", "", ""),
         ("qemu_libgpgerror_src", _LIBGPGERROR_URL, _LIBGPGERROR_SHA256, _LIBGPGERROR_STRIP_PREFIX, _LIBGPGERROR_TYPE, "", "", ""),
+        ("qemu_libiconv_src", _LIBICONV_URL, _LIBICONV_SHA256, _LIBICONV_STRIP_PREFIX, "", "", "", ""),
     ]:
         _qemu_source(
             name = name,
